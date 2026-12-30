@@ -1,0 +1,181 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+
+const execFileAsync = promisify(execFile);
+
+const TOOL_CANDIDATES = {
+  ccswitch: ['ccswitch', 'CCSwitch', 'CCSwitch.exe'],
+  codex: ['codex', 'codex.cmd'],
+  'claude-code': ['claude', 'claude.cmd', 'claude-code', 'claude-code.cmd'],
+};
+
+function windowsCandidates(toolId) {
+  if (process.platform !== 'win32') return [];
+  const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
+  const programFilesX86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+  const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+  const npmBin = path.join(appData, 'npm');
+  if (toolId === 'ccswitch') {
+    return [
+      path.join(localAppData, 'Programs', 'CC Switch', 'CC Switch.exe'),
+      path.join(localAppData, 'Programs', 'CC Switch', 'CCSwitch.exe'),
+      path.join(localAppData, 'Programs', 'CCSwitch', 'CC Switch.exe'),
+      path.join(localAppData, 'Programs', 'CCSwitch', 'CCSwitch.exe'),
+      path.join(programFiles, 'CC Switch', 'CC Switch.exe'),
+      path.join(programFiles, 'CC Switch', 'CCSwitch.exe'),
+      path.join(programFilesX86, 'CC Switch', 'CC Switch.exe'),
+      path.join(programFilesX86, 'CC Switch', 'CCSwitch.exe'),
+    ];
+  }
+  if (toolId === 'codex') return [
+    path.join(npmBin, 'codex.cmd'),
+    path.join(npmBin, 'codex.exe'),
+    path.join(localAppData, 'AI Tool Onboarding', 'bin', 'codex.exe'),
+    path.join(os.homedir(), '.local', 'bin', 'codex.exe'),
+  ];
+  if (toolId === 'claude-code') return [path.join(npmBin, 'claude.cmd'), path.join(npmBin, 'claude-code.cmd')];
+  if (toolId === 'node') return [path.join(programFiles, 'nodejs', 'node.exe'), path.join(programFiles, 'nodejs', 'node.cmd')];
+  if (toolId === 'npm') return [path.join(programFiles, 'nodejs', 'npm.cmd'), path.join(programFiles, 'nodejs', 'npm.exe')];
+  return [];
+}
+
+async function findCommand(candidates, extraPaths = []) {
+  const locator = process.platform === 'win32' ? 'where.exe' : 'which';
+  for (const candidate of candidates) {
+    try {
+      const result = await execFileAsync(locator, [candidate], { windowsHide: true });
+      const firstLine = String(result.stdout || '').split(/\r?\n/).find(Boolean);
+      if (firstLine) return { found: true, command: candidate, path: firstLine.trim(), source: 'PATH' };
+    } catch {
+      // Try the next candidate.
+    }
+  }
+  for (const candidatePath of extraPaths) {
+    try {
+      if (candidatePath && fs.existsSync(candidatePath)) {
+        return { found: true, command: path.basename(candidatePath), path: candidatePath, source: 'known-path' };
+      }
+    } catch {
+      // Ignore inaccessible paths and continue detection.
+    }
+  }
+  return { found: false, command: null, path: null, source: null };
+}
+
+function expandWindowsEnvironment(value) {
+  return String(value || '').replace(/%([^%]+)%/g, (_match, name) => process.env[name] || process.env[name.toUpperCase()] || _match);
+}
+
+async function readRegistryPath(key) {
+  try {
+    const result = await execFileAsync('reg.exe', ['QUERY', key, '/v', 'Path'], { windowsHide: true });
+    const line = String(result.stdout || '').split(/\r?\n/).find((item) => /REG_(EXPAND_)?SZ\s+/i.test(item));
+    return line ? expandWindowsEnvironment(line.replace(/^.*?REG_(?:EXPAND_)?SZ\s+/i, '').trim()) : '';
+  } catch {
+    return '';
+  }
+}
+
+async function refreshProcessPath() {
+  if (process.platform !== 'win32') return process.env.PATH || '';
+  const currentPath = process.env.Path || process.env.PATH || '';
+  const userPath = await readRegistryPath('HKCU\\Environment');
+  const machinePath = await readRegistryPath('HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment');
+  const entries = [...currentPath.split(';'), ...userPath.split(';'), ...machinePath.split(';')]
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  const seen = new Set();
+  const combined = entries.filter((entry) => {
+    const key = entry.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).join(';');
+  if (combined) {
+    process.env.Path = combined;
+    process.env.PATH = combined;
+  }
+  return combined || process.env.PATH || '';
+}
+
+async function detectTool(toolId) {
+  return findCommand(TOOL_CANDIDATES[toolId] || [], windowsCandidates(toolId));
+}
+
+async function detectEnvironment() {
+  await refreshProcessPath();
+  const tools = {};
+  for (const toolId of Object.keys(TOOL_CANDIDATES)) tools[toolId] = await detectTool(toolId);
+  const nodeCommand = await findCommand(['node', 'node.exe'], windowsCandidates('node'));
+  const npmCommand = await findCommand(['npm', 'npm.cmd'], windowsCandidates('npm'));
+
+  return {
+    platform: process.platform,
+    platformName: process.platform === 'win32' ? 'Windows' : process.platform,
+    arch: process.arch,
+    home: os.homedir(),
+    appData: process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'),
+    tools,
+    runtime: {
+      // `process.version` is Electron's embedded Node. The command fields tell us
+      // whether a system runtime is available for npm-based tools.
+      embeddedNode: process.version,
+      nodeCommand,
+      npmCommand,
+    },
+  };
+}
+
+async function verifyTool(toolId, environment = null) {
+  if (toolId === 'node-runtime') {
+    const runtime = environment?.runtime || (await detectEnvironment()).runtime;
+    if (!runtime.nodeCommand?.found || !runtime.npmCommand?.found) {
+      return { ok: false, toolId, found: false, reason: '未检测到可用的 Node.js/npm 运行环境。' };
+    }
+    return { ok: true, toolId, found: true, version: runtime.nodeCommand.path || runtime.nodeCommand.command, detection: runtime.nodeCommand };
+  }
+
+  const detection = environment?.tools?.[toolId] || await detectTool(toolId);
+  if (!detection.found) {
+    return { ok: false, toolId, found: false, reason: '未检测到安装文件或命令。' };
+  }
+
+  // CC Switch is a desktop application and may not expose a CLI --version command.
+  if (toolId === 'ccswitch') {
+    return { ok: true, toolId, found: true, version: null, detection, note: '已检测到 CC Switch 应用。' };
+  }
+
+  try {
+    const executable = detection.path || detection.command;
+    const result = await execFileAsync(executable, ['--version'], {
+      windowsHide: true,
+      shell: process.platform === 'win32' && /\.cmd$/i.test(executable),
+      timeout: 20_000,
+    });
+    const output = `${result.stdout || ''}\n${result.stderr || ''}`.trim();
+    return {
+      ok: true,
+      toolId,
+      found: true,
+      version: output.split(/\r?\n/).find(Boolean) || null,
+      detection,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      toolId,
+      found: true,
+      reason: `已找到 ${toolId}，但版本检查失败：${error.message}`,
+      detection,
+    };
+  }
+}
+
+module.exports = { detectEnvironment, detectTool, verifyTool, findCommand, refreshProcessPath, expandWindowsEnvironment, windowsCandidates, TOOL_CANDIDATES };
+
+
+

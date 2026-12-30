@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Tool Onboarding</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow">AI TOOL ONBOARDING</div>
+          <h1 id="brand-name">AI 工具接入助手</h1>
+        </div>
+        <button id="support-button" class="link-button" type="button">需要帮助？</button>
+      </header>
+
+      <section class="card hero" data-step="welcome">
+        <div class="hero-mark">✦</div>
+        <div>
+          <p class="eyebrow">从零开始</p>
+          <h2>几步完成 AI 工具安装和配置</h2>
+          <p class="muted">不需要先安装 Node.js、Git 或 CC Switch。我们会按顺序准备 CC Switch、你选择的 AI 工具，并把中转站配置交给 CC Switch 管理。</p>
+          <button id="start-button" class="primary" type="button">开始</button>
+        </div>
+      </section>
+
+      <section class="card hidden" data-step="tools">
+        <div class="step-title"><span class="step-number">1</span><div><p class="eyebrow">选择工具</p><h2>你想使用什么？</h2></div></div>
+        <p class="muted">CC Switch 会作为本地管理工具安装好。今天先帮你接入所选工具，以后你仍然可以自己打开 CC Switch 添加其他供应商。</p>
+        <div class="tool-grid">
+          <label class="tool-option"><input type="checkbox" value="codex" /><span><strong>Codex</strong><small>AI 编程助手</small></span></label>
+          <label class="tool-option"><input type="checkbox" value="claude-code" /><span><strong>Claude Code</strong><small>终端 AI 编程助手</small></span></label>
+        </div>
+        <div class="actions"><button id="continue-button" class="primary" type="button">继续</button></div>
+      </section>
+
+      <section class="card hidden" data-step="connection">
+        <div class="step-title"><span class="step-number">2</span><div><p class="eyebrow">连接中转站</p><h2>输入你的 New API Key</h2></div></div>
+        <p class="muted">API Key 只在本次运行中保留，用来验证中转站和唤起 CC Switch 导入。不会写入项目文件或日志。</p>
+        <div class="field-heading"><label class="field-label" for="api-key">API Key</label><button id="open-provider-button" class="link-button" type="button">打开中转站</button></div>
+        <input id="api-key" class="text-input" type="password" autocomplete="off" placeholder="sk-..." />
+        <div id="connection-status" class="status-line"></div>
+        <div class="actions"><button id="connect-button" class="primary" type="button">验证并继续</button></div>
+      </section>
+
+      <section class="card hidden" data-step="checking">
+        <div class="step-title"><span class="step-number">3</span><div><p class="eyebrow">检查电脑</p><h2>正在查看运行环境</h2></div></div>
+        <div id="environment" class="environment"></div>
+        <div class="actions"><button id="next-to-plan" class="primary" type="button">继续安装</button></div>
+      </section>
+
+      <section class="card hidden" data-step="plan">
+        <div class="step-title"><span class="step-number">4</span><div><p class="eyebrow">安装和配置</p><h2>接下来会发生什么</h2></div></div>
+        <div id="plan" class="plan"></div>
+        <div class="notice">安装器只执行项目内声明的任务，不接受服务器下发任意命令。检测到已经安装的组件会自动跳过。</div>
+        <div id="installation-status" class="status-line"></div>
+        <div class="actions"><button id="install-button" class="primary" type="button">开始安装</button></div>
+      </section>
+
+      <section class="card hidden" data-step="done">
+        <div class="success-mark">✓</div>
+        <p class="eyebrow">最后一步</p>
+        <h2>把配置交给 CC Switch</h2>
+        <p class="muted">点击一个工具的导入按钮后，CC Switch 可能会弹出确认窗口。请确认完成后再导入下一个工具，之后你也能在 CC Switch 里自由管理其他中转站。</p>
+        <div id="import-actions" class="import-actions"></div>
+        <div id="import-status" class="status-line"></div>
+        <div class="actions"><button id="open-ccswitch-button" class="secondary" type="button">打开 CC Switch</button><button id="health-button" class="secondary" type="button">检查是否可用</button><button id="restart-button" class="secondary" type="button">重新开始</button></div>
+        <div id="health-status" class="status-line"></div>
+      </section>
+
+      <footer>开源项目 · 默认支持 New API · 用户完成后可以继续自由使用 CC Switch</footer>
+    </main>
+    <script src="./renderer.js"></script>
+  </body>
+</html>
+

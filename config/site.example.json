@@ -1,0 +1,39 @@
+{
+  "brand": {
+    "name": "Your AI Station",
+    "logo": "assets/logo.png",
+    "website": "https://example.com",
+    "support": "https://example.com/help"
+  },
+  "provider": {
+    "type": "new-api",
+    "baseUrl": "https://example.com",
+    "modelsPath": "/v1/models",
+    "defaultModels": {
+      "codex": "",
+      "claude": ""
+    }
+  },
+  "features": {
+    "ccswitch": true,
+    "codex": true,
+    "claudeCode": true,
+    "manualApiKeyFallback": true
+  },
+  "downloads": {
+    "ccswitch": {
+      "releaseApiUrl": "",
+      "mirrorBaseUrl": "",
+      "fallbackUrls": []
+    },
+    "codex": {
+      "releaseApiUrl": "",
+      "mirrorBaseUrl": "",
+      "fallbackUrls": []
+    },
+    "claudeCode": {}
+  }
+}
+
+
+

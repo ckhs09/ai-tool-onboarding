@@ -1,0 +1,273 @@
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn, execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const { TOOL_CATALOG } = require('../../tools/catalog');
+const { resolveLatestRelease, resolveLatestGitHubRelease } = require('../../tools/ccswitch/release');
+const { resolveLatestCodexRelease, DEFAULT_RELEASE_API_URL: CODEX_RELEASE_API_URL } = require('../../tools/codex/release');
+const { downloadAndVerify } = require('./download');
+const { verifyTool } = require('./environment');
+
+const execFileAsync = promisify(execFile);
+
+const INSTALL_MANIFEST = {
+  ccswitch: {
+    id: 'ccswitch',
+    kind: 'download',
+    status: 'release-resolver-ready',
+    note: 'Release metadata is resolved at runtime and the downloaded installer is SHA-256 checked before execution.',
+  },
+  'node-runtime': {
+    id: 'node-runtime',
+    kind: 'winget',
+    executable: process.platform === 'win32' ? 'winget.exe' : 'winget',
+    args: ['install', '--id', 'OpenJS.NodeJS.LTS', '--exact', '--accept-source-agreements', '--accept-package-agreements'],
+    verify: ['node', '--version'],
+    note: 'Optional compatibility task for forks that still choose an npm-based Codex fallback. The Windows MVP uses the standalone Codex binary by default.',
+  },
+  codex: {
+    id: 'codex',
+    kind: 'release-binary',
+    status: 'release-resolver-ready',
+    note: 'Windows uses the standalone Codex binary so new users do not need Node.js/npm.',
+  },
+  'claude-code': {
+    id: 'claude-code',
+    kind: 'winget',
+    executable: process.platform === 'win32' ? 'winget.exe' : 'winget',
+    args: ['install', '--id', 'Anthropic.ClaudeCode', '--exact', '--accept-source-agreements', '--accept-package-agreements'],
+    verify: ['claude', '--version'],
+    note: 'Windows uses the declared winget package. If a station needs another source, replace this manifest in a fork rather than executing a remote script.',
+  },
+};
+
+function getInstallPlan(toolIds) {
+  return [...new Set(toolIds)].map((toolId) => {
+    if (!TOOL_CATALOG[toolId]) throw new Error(`Unknown tool: ${toolId}`);
+    return INSTALL_MANIFEST[toolId] || { id: toolId, status: 'missing-manifest' };
+  });
+}
+
+async function resolveInstallManifest(toolId, options = {}) {
+  const manifest = getInstallPlan([toolId])[0];
+  if (toolId === 'ccswitch') {
+    const release = options.releaseApiUrl
+      ? await resolveLatestGitHubRelease(options)
+      : await resolveLatestRelease(options);
+    return {
+      ...manifest,
+      version: release.version,
+      platform: release.platform,
+      fileName: release.fileName || null,
+      url: release.url,
+      signature: release.signature || null,
+      digest: release.digest || null,
+      publishedAt: release.publishedAt,
+    };
+  }
+  if (toolId === 'codex') {
+    const release = await resolveLatestCodexRelease({
+      platform: options.platform || process.platform,
+      arch: options.arch || process.arch,
+      releaseApiUrl: options.releaseApiUrl || CODEX_RELEASE_API_URL,
+      mirrorBaseUrl: options.mirrorBaseUrl || null,
+      fetchImpl: options.fetchImpl,
+    });
+    return {
+      ...manifest,
+      version: release.version,
+      platform: release.platform,
+      fileName: release.fileName,
+      url: release.url,
+      digest: release.digest,
+      size: release.size,
+      publishedAt: release.publishedAt,
+    };
+  }
+  return manifest;
+}
+
+function runProcess({ executable, args, cwd, onOutput, timeoutMs = 30 * 60 * 1000, successCodes = [0] }) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const child = spawn(executable, args, {
+      cwd,
+      windowsHide: true,
+      shell: process.platform === 'win32' && /\.cmd$/i.test(executable),
+    });
+    let output = '';
+    const finishError = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(error);
+    };
+    const timer = setTimeout(() => {
+      try { child.kill(); } catch { /* process may already have exited */ }
+      finishError(new Error(`${executable} 执行超时，请检查网络、权限或安装器窗口。`));
+    }, timeoutMs);
+    child.stdout?.on('data', (chunk) => { output += chunk; onOutput?.(String(chunk)); });
+    child.stderr?.on('data', (chunk) => { output += chunk; onOutput?.(String(chunk)); });
+    child.on('error', (error) => {
+      const hint = error.code === 'ENOENT'
+        ? (/winget/i.test(executable)
+          ? '系统没有检测到 winget。请先安装或更新 Windows App Installer，再重试。'
+          : '找不到该安装程序，请确认系统已安装对应运行环境。')
+        : error.message;
+      finishError(new Error(`${executable} 无法启动：${hint}`));
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (settled) return;
+      if (successCodes.includes(code)) {
+        settled = true;
+        resolve({ code, output });
+      } else {
+        finishError(new Error(`${executable} 执行失败（退出码 ${code}）：${output.slice(-1000)}`));
+      }
+    });
+  });
+}
+
+function getDefaultToolBinDir() {
+  if (process.platform === 'win32') {
+    return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'AI Tool Onboarding', 'bin');
+  }
+  return path.join(os.homedir(), '.local', 'bin');
+}
+
+async function readUserPath() {
+  if (process.platform !== 'win32') return process.env.PATH || '';
+  try {
+    const result = await execFileAsync('reg.exe', ['QUERY', 'HKCU\\Environment', '/v', 'Path'], { windowsHide: true });
+    const line = String(result.stdout || '').split(/\r?\n/).find((item) => /REG_(EXPAND_)?SZ\s+/i.test(item));
+    return line ? line.replace(/^.*?REG_(?:EXPAND_)?SZ\s+/i, '').trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+async function ensureUserPath(directory, options = {}) {
+  const normalized = path.resolve(directory).replace(/[\\/]$/, '').toLowerCase();
+  const currentPath = process.env.Path || process.env.PATH || '';
+  const alreadyCurrent = currentPath.split(path.delimiter).some((entry) => entry.replace(/[\\/]$/, '').toLowerCase() === normalized);
+  if (alreadyCurrent || options.addToPath === false) return { changed: false, directory };
+
+  if (process.platform !== 'win32') {
+    process.env.PATH = `${directory}${path.delimiter}${currentPath}`;
+    return { changed: true, directory };
+  }
+
+  const userPath = await readUserPath();
+  const entries = userPath.split(';').map((entry) => entry.trim()).filter(Boolean);
+  if (!entries.some((entry) => entry.replace(/[\\/]$/, '').toLowerCase() === normalized)) entries.push(directory);
+  await runProcess({
+    executable: 'reg.exe',
+    args: ['ADD', 'HKCU\\Environment', '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', entries.join(';'), '/f'],
+    onOutput: options.onOutput,
+  });
+  process.env.Path = `${directory};${currentPath}`;
+  process.env.PATH = process.env.Path;
+  return { changed: true, directory };
+}
+
+async function installBinaryArtifact({ artifactPath, installDir, fileName, onOutput, addToPath = true }) {
+  if (!artifactPath || !fs.existsSync(artifactPath)) throw new Error('安装文件不存在，无法继续。');
+  fs.mkdirSync(installDir, { recursive: true });
+  const targetPath = path.join(installDir, fileName);
+  fs.copyFileSync(artifactPath, targetPath);
+  const pathUpdate = await ensureUserPath(installDir, { onOutput, addToPath });
+  return { targetPath, pathUpdate };
+}
+
+async function verifyInstalled(toolId, options = {}) {
+  if (options.verifyAfterInstall === false) return { skipped: true };
+  const environment = options.verificationPath
+    ? { tools: { [toolId]: { found: true, path: options.verificationPath, source: 'install-target' } } }
+    : options.environment;
+  const result = await verifyTool(toolId, environment);
+  if (!result.ok) throw new Error(result.reason || `${toolId} 安装后检查失败。`);
+  return result;
+}
+
+async function executeInstall(toolId, options = {}) {
+  const manifest = getInstallPlan([toolId])[0];
+  if (toolId === 'ccswitch') {
+    const resolved = await resolveInstallManifest(toolId, {
+      platform: options.platform || process.platform,
+      arch: options.arch || process.arch,
+      ...options,
+      releaseApiUrl: options.releaseApiUrl || 'https://api.github.com/repos/farion1231/cc-switch/releases/latest',
+    });
+    if (options.dryRun !== false) return { dryRun: true, manifest: resolved };
+    const artifact = await downloadAndVerify({
+      url: resolved.url,
+      destinationDir: options.destinationDir,
+      fileName: resolved.fileName || 'cc-switch-installer.msi',
+      expectedSha256: resolved.digest,
+      fallbackUrls: options.fallbackUrls || [],
+      fetchImpl: options.fetchImpl,
+      onProgress: options.onProgress,
+    });
+    if (options.installPackage === false) return { downloaded: true, artifact, manifest: resolved };
+    if ((options.platform || process.platform) !== 'win32') throw new Error('CC Switch MSI installation is only implemented for Windows.');
+    const installed = await runProcess({
+      executable: 'msiexec.exe',
+      args: ['/i', artifact.path, '/passive', '/norestart'],
+      successCodes: [0, 1641, 3010],
+      onOutput: options.onOutput,
+    });
+    const verification = await verifyInstalled(toolId, { ...options, environment: undefined });
+    return { ...installed, rebootRequired: [1641, 3010].includes(installed.code), artifact, manifest: resolved, verification };
+  }
+  if (toolId === 'codex') {
+    const resolved = await resolveInstallManifest(toolId, {
+      platform: options.platform || process.platform,
+      arch: options.arch || process.arch,
+      ...options,
+      releaseApiUrl: options.releaseApiUrl || CODEX_RELEASE_API_URL,
+    });
+    if (options.dryRun !== false) return { dryRun: true, manifest: resolved };
+    const artifact = await downloadAndVerify({
+      url: resolved.url,
+      destinationDir: options.destinationDir,
+      fileName: resolved.fileName || 'codex.exe',
+      expectedSha256: resolved.digest,
+      fallbackUrls: options.fallbackUrls || [],
+      fetchImpl: options.fetchImpl,
+      onProgress: options.onProgress,
+    });
+    if (options.installPackage === false) return { downloaded: true, artifact, manifest: resolved };
+    if ((options.platform || process.platform) !== 'win32') throw new Error('Codex standalone installation is only implemented for Windows in this MVP.');
+    const installDir = options.installDir || getDefaultToolBinDir();
+    const installedBinary = await installBinaryArtifact({
+      artifactPath: artifact.path,
+      installDir,
+      fileName: 'codex.exe',
+      onOutput: options.onOutput,
+      addToPath: options.addToPath,
+    });
+    const verification = await verifyInstalled(toolId, { ...options, environment: undefined, verificationPath: installedBinary.targetPath });
+    return { installed: true, ...installedBinary, artifact, manifest: resolved, verification };
+  }
+  if (manifest.kind === 'download' || manifest.kind === 'release-binary') throw new Error(`${toolId} installer source is not configured yet`);
+  if (options.dryRun !== false) return { dryRun: true, manifest };
+  const installed = await runProcess({ ...manifest, onOutput: options.onOutput });
+  const verification = await verifyInstalled(toolId, { ...options, environment: undefined });
+  return { ...installed, verification };
+}
+
+module.exports = {
+  INSTALL_MANIFEST,
+  getInstallPlan,
+  resolveInstallManifest,
+  executeInstall,
+  runProcess,
+  verifyInstalled,
+  getDefaultToolBinDir,
+  ensureUserPath,
+  installBinaryArtifact,
+};
+
+

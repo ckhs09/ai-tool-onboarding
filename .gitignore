@@ -1,0 +1,26 @@
+# Build output
+/dist/
+/build/
+/target/
+/out/
+
+# Dependencies
+/node_modules/
+
+# Local secrets and site overrides
+.env
+.env.*
+config/site.local.json
+*.key
+*.pem
+
+# Logs and local state
+*.log
+logs/
+.cache/
+
+# IDE/OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
