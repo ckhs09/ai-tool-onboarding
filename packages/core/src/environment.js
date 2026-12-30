@@ -7,7 +7,7 @@ const { promisify } = require('node:util');
 const execFileAsync = promisify(execFile);
 
 const TOOL_CANDIDATES = {
-  ccswitch: ['ccswitch', 'CCSwitch', 'CCSwitch.exe'],
+  ccswitch: ['ccswitch', 'cc-switch', 'CCSwitch', 'CC Switch', 'cc-switch.exe', 'CCSwitch.exe', 'CC Switch.exe'],
   codex: ['codex', 'codex.cmd'],
   'claude-code': ['claude', 'claude.cmd', 'claude-code', 'claude-code.cmd'],
 };
@@ -102,8 +102,45 @@ async function refreshProcessPath() {
   return combined || process.env.PATH || '';
 }
 
+function extractWindowsInstalledPaths(output, displayName = 'CC Switch') {
+  const paths = [];
+  const blocks = String(output || '').split(/\r?\n(?=HKEY_LOCAL_MACHINE|HKEY_CURRENT_USER)/i);
+  const escapedName = displayName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  for (const block of blocks) {
+    if (!new RegExp(`DisplayName\\s+REG_\\w+\\s+${escapedName}`, 'i').test(block)) continue;
+    const locationMatch = block.match(/InstallLocation\s+REG_\w+\s+([^\r\n]+)/i);
+    const iconMatch = block.match(/DisplayIcon\s+REG_\w+\s+([^\r\n]+)/i);
+    if (iconMatch?.[1]) paths.push(iconMatch[1].trim().replace(/,\d+$/, '').replace(/^"|"$/g, ''));
+    if (locationMatch?.[1]) {
+      const location = locationMatch[1].trim().replace(/^"|"$/g, '').replace(/[\\/]$/, '');
+      paths.push(path.join(location, 'cc-switch.exe'), path.join(location, 'CC Switch.exe'), path.join(location, 'CCSwitch.exe'));
+    }
+  }
+  return [...new Set(paths)];
+}
+
+async function windowsRegistryCandidates(toolId, execFileImpl = execFileAsync) {
+  if (process.platform !== 'win32' || toolId !== 'ccswitch') return [];
+  const roots = [
+    'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
+    'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
+    'HKLM\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
+  ];
+  const candidates = [];
+  for (const root of roots) {
+    try {
+      const result = await execFileImpl('reg.exe', ['QUERY', root, '/s'], { windowsHide: true });
+      candidates.push(...extractWindowsInstalledPaths(result.stdout));
+    } catch {
+      // Some registry hives may be inaccessible to a standard user.
+    }
+  }
+  return candidates;
+}
+
 async function detectTool(toolId) {
-  return findCommand(TOOL_CANDIDATES[toolId] || [], windowsCandidates(toolId));
+  const registryPaths = await windowsRegistryCandidates(toolId);
+  return findCommand(TOOL_CANDIDATES[toolId] || [], [...windowsCandidates(toolId), ...registryPaths]);
 }
 
 async function detectEnvironment() {
@@ -121,8 +158,6 @@ async function detectEnvironment() {
     appData: process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'),
     tools,
     runtime: {
-      // `process.version` is Electron's embedded Node. The command fields tell us
-      // whether a system runtime is available for npm-based tools.
       embeddedNode: process.version,
       nodeCommand,
       npmCommand,
@@ -144,7 +179,6 @@ async function verifyTool(toolId, environment = null) {
     return { ok: false, toolId, found: false, reason: '未检测到安装文件或命令。' };
   }
 
-  // CC Switch is a desktop application and may not expose a CLI --version command.
   if (toolId === 'ccswitch') {
     return { ok: true, toolId, found: true, version: null, detection, note: '已检测到 CC Switch 应用。' };
   }
@@ -175,7 +209,4 @@ async function verifyTool(toolId, environment = null) {
   }
 }
 
-module.exports = { detectEnvironment, detectTool, verifyTool, findCommand, refreshProcessPath, expandWindowsEnvironment, windowsCandidates, TOOL_CANDIDATES };
-
-
-
+module.exports = { detectEnvironment, detectTool, verifyTool, findCommand, refreshProcessPath, expandWindowsEnvironment, windowsCandidates, windowsRegistryCandidates, extractWindowsInstalledPaths, TOOL_CANDIDATES };

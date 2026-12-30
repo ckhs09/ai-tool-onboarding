@@ -72,11 +72,12 @@
 - GitHub release SHA-256 digest 读取；
 - 下载文件校验、`.partial` 文件清理、重试、备用源切换和网络失败提示；
 - 安装计划、Codex standalone release 解析、dry-run 执行和 MSI 重启成功码处理；
-- CC Switch 桌面应用检测；
+- CC Switch 桌面应用检测、Windows 卸载注册表路径发现和本地打开；
 - 用户级工具目录和 PATH 处理逻辑；
 - 安装编排顺序、失败停止、重复运行跳过和逐工具下载源配置；
 - 敏感字段日志脱敏。
 
 仍需要真实 Windows 环境才能证明 MSI、winget、CC Switch 导入和真实 AI 请求的端到端成功。
+
 
 

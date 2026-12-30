@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { verifyTool, expandWindowsEnvironment, windowsCandidates } = require('../packages/core/src/environment');
+const { verifyTool, expandWindowsEnvironment, windowsCandidates, extractWindowsInstalledPaths } = require('../packages/core/src/environment');
 
 test('verifies CC Switch from a detected desktop application without invoking a CLI', async () => {
   const result = await verifyTool('ccswitch', {
@@ -32,5 +32,13 @@ test('expands Windows environment variables when refreshing PATH', () => {
 test('includes the per-user CC Switch executable name used by the Windows MSI', () => {
   if (process.platform !== 'win32') return;
   assert.equal(windowsCandidates('ccswitch').some((item) => item.endsWith('CC Switch\\CC Switch.exe')), true);
+});
+test('reads CC Switch install location from Windows uninstall registry', () => {
+  const output = [
+    'HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ccswitch',
+    '    DisplayName    REG_SZ    CC Switch',
+    '    InstallLocation REG_SZ    D:\\1010\\',
+  ].join('\\r\\n');
+  assert.equal(extractWindowsInstalledPaths(output).includes('D:\\1010\\cc-switch.exe'), true);
 });
 

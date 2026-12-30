@@ -9,7 +9,7 @@
 - Windows 检测覆盖常见的 `CC Switch.exe` 用户级安装路径，完成页增加“打开 CC Switch”；
 - 健康检查把 CC Switch 作为必需组件，避免工具安装成功但配置管理器缺失时误报；
 - 下载源网络失败提供面向新手的镜像配置提示；
-- 自动化测试增加到 44 项；补充 MSI 成功但需要重启的退出码处理。
+- 自动化测试增加到 45 项；补充 MSI 成功但需要重启的退出码处理和 CC Switch 注册表路径发现。
 
 - 完成项目骨架、产品/架构/安全/测试文档和站点配置示例；
 - 完成 Electron Windows 优先 MVP 原型；
@@ -36,5 +36,6 @@
 - 增加 Codex standalone release metadata 解析、SHA-256 校验、用户级安装目录和 PATH 更新；
 - 增加下载重试与备用源切换；
 - 增加 Windows 端到端冒烟测试清单和 Windows CI workflow。
+
 
 

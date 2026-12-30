@@ -14,9 +14,9 @@
 - 下载器已使用 `.partial` 临时文件，校验失败会清理临时文件；
 - Codex 默认解析并安装 Windows standalone binary，不要求系统预装 Node.js/npm；
 - 安装完成后会重新检测 CC Switch、Codex、Claude Code，避免把“命令执行成功”误报为“工具可用”；完成页健康检查还会把 CC Switch 纳入必需项，避免工具装好但导入管理器缺失时误报成功；
-- Windows 安装后会合并刷新当前进程的用户/系统 PATH，避免 winget 安装完成但当前助手仍找不到命令；`winget` 缺失时会给出 App Installer 提示；MSI 返回 1641/3010（安装成功但需要重启）时不会被误报为失败；
+- Windows 安装后会合并刷新当前进程的用户/系统 PATH，避免 winget 安装完成但当前助手仍找不到命令；CC Switch 检测还会读取 Windows 卸载注册表中的 InstallLocation，因此不再假设它一定安装在 C: 盘；`winget` 缺失时会给出 App Installer 提示；MSI 返回 1641/3010（安装成功但需要重启）时不会被误报为失败；
 - 安装编排已抽成可测试的序列模块，验证 CC Switch 先于用户工具、失败停止后续任务、已安装组件跳过和镜像配置传递；
-- 44 个自动化测试、配置检查和文档检查通过；新增 New API `/v1`/路径前缀兼容、自定义模型路径和 CC Switch Windows 可执行文件名测试。
+- 45 个自动化测试、配置检查和文档检查通过；新增 New API `/v1`/路径前缀兼容、自定义模型路径和 CC Switch Windows 可执行文件名测试。
 
 ## 2026-12-30 实测证据
 
@@ -152,6 +152,7 @@ tool choices: codex, claude-code
 - CC Switch 未公开的内部数据库格式；
 - 第三方软件的再分发许可；
 - 某个具体中转站的模型名称和协议配置。
+
 
 
 
