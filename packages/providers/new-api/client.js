@@ -9,7 +9,7 @@ function normalizePath(value) {
 
 function isLocalhost(hostname) {
   const host = String(hostname || '').toLowerCase();
-  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.endsWith('.localhost');
+  return host === 'localhost' || host === '127.0.0.1' || (host === '::1' || host === '[::1]') || host.endsWith('.localhost');
 }
 
 function resolveModelsUrl(baseUrl, modelsPath = DEFAULT_MODELS_PATH) {

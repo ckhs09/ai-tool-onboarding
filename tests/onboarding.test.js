@@ -62,3 +62,17 @@ test('passes per-tool mirror configuration to the installer', async () => {
   assert.equal(options.mirrorBaseUrl, 'https://mirror/files');
   assert.deepEqual(options.fallbackUrls, ['https://backup/codex.exe']);
 });
+
+test('reports cancellation instead of treating it as a generic install failure', async () => {
+  const controller = new AbortController();
+  const outcome = await executeInstallSequence({
+    selectedTools: ['codex'],
+    config: { features: { ccswitch: false }, downloads: {} },
+    destinationDir: 'C:\\temp',
+    detectEnvironmentImpl: async () => environment(),
+    verifyToolImpl: async () => ({ ok: false }),
+    executeInstallImpl: async () => { controller.abort(); throw new Error('安装已取消。'); },
+    signal: controller.signal,
+  });
+  assert.equal(outcome.results[0].cancelled, true);
+});

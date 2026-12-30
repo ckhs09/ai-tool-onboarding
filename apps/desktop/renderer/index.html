@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'" />
     <title>AI Tool Onboarding</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
@@ -47,7 +48,7 @@
 
       <section class="card hidden" data-step="checking">
         <div class="step-title"><span class="step-number">3</span><div><p class="eyebrow">检查电脑</p><h2>正在查看运行环境</h2></div></div>
-        <div id="environment" class="environment"></div>
+        <div id="environment" class="environment"></div><div id="model-selection" class="model-selection"></div>
         <div class="actions"><button id="next-to-plan" class="primary" type="button">继续安装</button></div>
       </section>
 
@@ -56,7 +57,7 @@
         <div id="plan" class="plan"></div>
         <div class="notice">安装器只执行项目内声明的任务，不接受服务器下发任意命令。检测到已经安装的组件会自动跳过。</div>
         <div id="installation-status" class="status-line"></div>
-        <div class="actions"><button id="install-button" class="primary" type="button">开始安装</button></div>
+        <div class="actions"><button id="install-button" class="primary" type="button">开始安装</button><button id="cancel-install-button" class="secondary" type="button" disabled>取消安装</button></div>
       </section>
 
       <section class="card hidden" data-step="done">
@@ -75,4 +76,3 @@
     <script src="./renderer.js"></script>
   </body>
 </html>
-

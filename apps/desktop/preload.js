@@ -6,11 +6,12 @@ contextBridge.exposeInMainWorld('onboarding', {
   buildPlan: (selectedTools) => ipcRenderer.invoke('app:build-plan', selectedTools),
   getProviderStatus: () => ipcRenderer.invoke('app:provider-status'),
   validateApiKey: (apiKey) => ipcRenderer.invoke('app:validate-api-key', apiKey),
-  buildImportLinks: (apiKey, availableModels) => ipcRenderer.invoke('app:build-import-links', { apiKey, availableModels }),
-  openCcswitchImport: (appId, apiKey, availableModels) => ipcRenderer.invoke('app:open-ccswitch-import', { appId, apiKey, availableModels }),
+  buildImportLinks: (apiKey, availableModels, selectedModels) => ipcRenderer.invoke('app:build-import-links', { apiKey, availableModels, selectedModels }),
+  openCcswitchImport: (appId, apiKey, model) => ipcRenderer.invoke('app:open-ccswitch-import', { appId, apiKey, model }),
   openCcswitch: () => ipcRenderer.invoke('app:open-ccswitch'),
   healthCheck: (apiKey, selectedTools) => ipcRenderer.invoke('app:health-check', { apiKey, selectedTools }),
   executeInstallPlan: (selectedTools) => ipcRenderer.invoke('app:execute-install-plan', { selectedTools }),
+  cancelInstall: () => ipcRenderer.invoke('app:cancel-install'),
   onInstallerStatus: (callback) => {
     const handler = (_event, payload) => callback(payload);
     ipcRenderer.on('installer:status', handler);
@@ -29,4 +30,3 @@ contextBridge.exposeInMainWorld('onboarding', {
   openProviderWebsite: () => ipcRenderer.invoke('app:open-provider-website'),
   openSupport: () => ipcRenderer.invoke('app:open-support'),
 });
-

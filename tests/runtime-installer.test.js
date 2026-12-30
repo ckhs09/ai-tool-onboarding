@@ -50,3 +50,10 @@ test('accepts Windows Installer success-with-reboot codes', async () => {
   assert.equal(result.code, 3010);
 });
 
+
+test('cancels a running installer process', async () => {
+  const controller = new AbortController();
+  const promise = runProcess({ executable: process.execPath, args: ['-e', 'setTimeout(() => {}, 10000)'], timeoutMs: 2000, signal: controller.signal });
+  setTimeout(() => controller.abort(), 50);
+  await assert.rejects(promise, /安装已取消/);
+});

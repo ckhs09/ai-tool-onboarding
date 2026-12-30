@@ -50,3 +50,38 @@ test('fails CC Switch verification when its deep-link protocol is known to be mi
   assert.equal(result.ok, false);
   assert.match(result.reason, /协议未注册/);
 });
+
+test('fails CC Switch verification when its protocol points to another executable', async () => {
+  const result = await verifyTool('ccswitch', {
+    tools: { ccswitch: { found: true, path: 'C:\\Program Files\\CC Switch\\CCSwitch.exe', protocolRegistered: true, protocolMatches: false } },
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /指向了另一份程序/);
+});
+
+
+test('compares the exact executable in the CC Switch protocol command', () => {
+  const { protocolMatchesDetection } = require('../packages/core/src/environment');
+  assert.equal(protocolMatchesDetection('"C:\\Program Files\\CC Switch\\CCSwitch.exe" "%1"', 'C:\\Program Files\\CC Switch\\CCSwitch.exe'), true);
+  assert.equal(protocolMatchesDetection('"C:\\Program Files\\CC Switch\\CCSwitch.exe.bak" "%1"', 'C:\\Program Files\\CC Switch\\CCSwitch.exe'), false);
+});
+
+test('deduplicates and appends a user PATH entry without machine PATH pollution', () => {
+  const { mergeUserPath } = require('../packages/core/src/installer');
+  assert.deepEqual(mergeUserPath('C:\\Tools;c:\\tools;C:\\Existing', 'C:\\AI Tool Onboarding\\bin'), [
+    'C:\\Tools',
+    'C:\\Existing',
+    'C:\\AI Tool Onboarding\\bin',
+  ]);
+});
+
+test('treats a missing Windows user PATH value as an empty PATH', async () => {
+  if (process.platform !== 'win32') return;
+  const { readUserPath } = require('../packages/core/src/installer');
+  const result = await readUserPath(async () => {
+    const error = new Error('The system was unable to find the specified registry key or value.');
+    error.code = 1;
+    throw error;
+  });
+  assert.equal(result, '');
+});

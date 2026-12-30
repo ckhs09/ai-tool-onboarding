@@ -29,6 +29,14 @@ function loadSiteConfig(projectRoot, options = {}) {
   if (options.requireRealSite && isExampleSite(config)) {
     throw new Error('当前发布包还没有配置真实中转站地址，请联系站长。');
   }
+  if (options.requireSecureTransport) {
+    let providerUrl;
+    try { providerUrl = new URL(config.provider.baseUrl); } catch { throw new Error('中转站地址无效，请联系站长检查配置。'); }
+    const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(providerUrl.hostname.toLowerCase());
+    if (providerUrl.protocol !== 'https:' && !(providerUrl.protocol === 'http:' && local)) {
+      throw new Error('发布配置中的中转站地址必须使用 HTTPS。');
+    }
+  }
 
   return {
     source: selectedPath,

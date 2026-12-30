@@ -84,3 +84,41 @@ test('rejects insecure public download sources', async () => {
   }), /下载源必须使用 HTTPS/);
   fs.rmSync(tempDir, { recursive: true, force: true });
 });
+
+
+test('rejects a response larger than the configured download limit', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-onboarding-limit-'));
+  const content = Buffer.from('0123456789');
+  const digest = crypto.createHash('sha256').update(content).digest('hex');
+  await assert.rejects(() => downloadAndVerify({
+    url: 'https://download.example/installer.msi',
+    destinationDir: tempDir,
+    fileName: 'installer.msi',
+    expectedSha256: digest,
+    retryCount: 0,
+    maxBytes: 4,
+    fetchImpl: async () => new Response(content, { status: 200, headers: { 'content-length': String(content.length) } }),
+  }), /超过大小限制/);
+  assert.deepEqual(fs.readdirSync(tempDir), []);
+  fs.rmSync(tempDir, { recursive: true, force: true });
+});
+
+test('rejects an insecure final redirect even when the initial URL is HTTPS', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-onboarding-redirect-'));
+  const content = Buffer.from('redirected-installer');
+  const digest = crypto.createHash('sha256').update(content).digest('hex');
+  await assert.rejects(() => downloadAndVerify({
+    url: 'https://download.example/installer.msi',
+    destinationDir: tempDir,
+    fileName: 'installer.msi',
+    expectedSha256: digest,
+    retryCount: 0,
+    fetchImpl: async () => {
+      const response = new Response(content, { status: 200 });
+      Object.defineProperty(response, 'url', { value: 'http://evil.example/installer.msi' });
+      return response;
+    },
+  }), /重定向到了不安全/);
+  assert.deepEqual(fs.readdirSync(tempDir), []);
+  fs.rmSync(tempDir, { recursive: true, force: true });
+});

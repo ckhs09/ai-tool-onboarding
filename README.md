@@ -55,7 +55,7 @@ $env:PACKAGER_OUT = "D:\Build\AI-Tool-Onboarding"
 npm run pack:win
 ```
 
-打包脚本要求提供真实站点配置：默认读取 `config/site.local.json`，也可以通过 `SITE_CONFIG_FILE` 指定路径。脚本会拒绝 `example.com` 和常见敏感字段，并将不含密钥的配置作为 `resources/site.local.json` 放入发布包。API Key 仍只在用户运行期间输入，不应写入站点配置。
+打包脚本要求提供真实站点配置：默认读取 `config/site.local.json`，也可以通过 `SITE_CONFIG_FILE` 指定路径。脚本会拒绝 `example.com` 和常见敏感字段，并将不含密钥的配置作为 `resources/site.json` 放入发布包。API Key 仍只在用户运行期间输入，不应写入站点配置。
 
 如果国内网络需要镜像，可在 `downloads.ccswitch` 中提供受控的 `releaseApiUrl` 或 `mirrorBaseUrl`；安装器仍会对最终 MSI 做 SHA-256 校验，不接受任意命令。
 

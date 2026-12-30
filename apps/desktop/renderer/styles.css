@@ -63,3 +63,8 @@ footer { padding: 22px 4px 0; color: #8b93a6; font-size: 12px; }
 .field-heading .field-label { margin-bottom: 8px; }
 
 .import-note { width: 100%; margin: 0 0 8px; color: #7b8498; font-size: 13px; }
+
+.model-selection { margin-top: 16px; }
+.model-row { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+.model-row > span { min-width: 130px; font-weight: 600; }
+.model-select { flex: 1; }

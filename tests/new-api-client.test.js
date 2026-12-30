@@ -29,9 +29,10 @@ test('returns a readable error for an invalid key', async () => {
   await assert.rejects(() => client.validateApiKey(), /invalid api key/);
 });
 
-test('uses the first available model as a safe default when station config has no model', () => {
+test('does not silently choose a model when multiple models are available', () => {
   const adapter = new NewApiAdapter({ baseUrl: 'https://relay.example.com', defaultModels: {} });
-  assert.deepEqual(adapter.resolveModels(['model-a', 'model-b']), { codex: 'model-a', claude: 'model-a' });
+  assert.deepEqual(adapter.resolveModels(['model-a', 'model-b']), { codex: '', claude: '' });
+  assert.deepEqual(adapter.resolveModels(['model-a'], { codex: 'model-a', claude: 'model-a' }), { codex: 'model-a', claude: 'model-a' });
 });
 
 
@@ -98,4 +99,7 @@ test('rejects public HTTP stations to protect API keys', () => {
 
 test('allows HTTP only for localhost development mocks', () => {
   assert.doesNotThrow(() => new NewApiClient({ baseUrl: 'http://127.0.0.1:3000', apiKey: 'sk-demo-key' }));
+});
+test('allows HTTP IPv6 loopback only for localhost development mocks', () => {
+  assert.doesNotThrow(() => new NewApiClient({ baseUrl: 'http://[::1]:3000', apiKey: 'sk-demo-key' }));
 });

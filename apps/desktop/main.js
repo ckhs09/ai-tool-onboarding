@@ -11,11 +11,12 @@ const {
 const { NewApiAdapter } = require('../../packages/providers/new-api/adapter');
 
 let mainWindow;
+const installControllers = new Map();
 const projectRoot = path.resolve(__dirname, '../..');
 
 function getSiteConfig() {
   const userConfigPath = path.join(app.getPath('userData'), 'site.json');
-  return loadSiteConfig(projectRoot, { userConfigPath, requireRealSite: app.isPackaged });
+  return loadSiteConfig(projectRoot, { userConfigPath, requireRealSite: app.isPackaged, requireSecureTransport: app.isPackaged });
 }
 
 function normalizeSelectedTools(value) {
@@ -28,7 +29,31 @@ function normalizeSelectedTools(value) {
 
 function normalizeModels(value) {
   if (!Array.isArray(value)) throw new Error('模型列表无效。');
-  return value.filter((item) => typeof item === 'string').map((item) => item.trim()).filter(Boolean).slice(0, 100);
+  if (value.some((item) => typeof item !== 'string')) throw new Error('模型列表格式无效。');
+  return value.map((item) => item.trim()).filter(Boolean).slice(0, 100);
+}
+
+function normalizeSelectedModels(value) {
+  if (value == null) return {};
+  if (typeof value !== 'object' || Array.isArray(value)) throw new Error('工具模型选择无效。');
+  const allowed = new Set(['codex', 'claude']);
+  const result = {};
+  for (const [appId, model] of Object.entries(value)) {
+    if (!allowed.has(appId)) throw new Error('包含不支持的模型配置。');
+    if (model == null || model === '') continue;
+    if (typeof model !== 'string' || model.trim().length > 200) throw new Error('模型名称无效。');
+    result[appId] = model.trim();
+  }
+  return result;
+}
+
+function normalizeIpcPayload(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('请求参数无效。');
+  return value;
+}
+
+function sendInstallerEvent(sender, channel, payload) {
+  if (!sender.isDestroyed()) sender.send(channel, payload);
 }
 
 function normalizeApiKey(value) {
@@ -62,6 +87,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
   });
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
@@ -71,8 +97,9 @@ ipcMain.handle('app:get-config', () => {
   const config = getSiteConfig();
   return {
     brand: config.brand,
-    provider: { type: config.provider.type, baseUrl: config.provider.baseUrl, modelsPath: config.provider.modelsPath },
+    provider: { type: config.provider.type, baseUrl: config.provider.baseUrl, modelsPath: config.provider.modelsPath, defaultModels: config.provider.defaultModels },
     features: config.features,
+    platform: { name: process.platform, arch: process.arch, supported: process.platform === 'win32' && process.arch === 'x64' },
   };
 });
 
@@ -91,47 +118,76 @@ ipcMain.handle('app:validate-api-key', async (_event, apiKey) => {
   return { ok: result.ok, modelCount: result.models.length, models: result.models.slice(0, 100) };
 });
 
-ipcMain.handle('app:build-import-links', (_event, { apiKey, availableModels = [] }) => {
-  return getAdapter().adapter.buildCcswitchLinks({ apiKey: normalizeApiKey(apiKey), availableModels: normalizeModels(availableModels) });
+ipcMain.handle('app:build-import-links', (_event, rawPayload) => {
+  const { apiKey, availableModels = [], selectedModels = {} } = normalizeIpcPayload(rawPayload);
+  return getAdapter().adapter.buildCcswitchLinks({
+    apiKey: normalizeApiKey(apiKey),
+    availableModels: normalizeModels(availableModels),
+    selectedModels: normalizeSelectedModels(selectedModels),
+  });
 });
 
-ipcMain.handle('app:execute-install-plan', async (event, { selectedTools = [] }) => {
+ipcMain.handle('app:execute-install-plan', async (event, rawPayload) => {
+  const { selectedTools = [] } = normalizeIpcPayload(rawPayload);
+  const senderId = event.sender.id;
+  if (installControllers.has(senderId)) throw new Error('安装任务已经在运行，请等待当前任务结束。');
   const config = getSiteConfig();
+  const controller = new AbortController();
+  const sender = event.sender;
+  const abortOnDestroy = () => controller.abort();
+  installControllers.set(senderId, controller);
+  sender.once('destroyed', abortOnDestroy);
   const destinationDir = path.join(app.getPath('temp'), 'ai-tool-onboarding');
-  const outcome = await executeInstallSequence({
-    selectedTools: normalizeSelectedTools(selectedTools),
-    config,
-    destinationDir,
-    onStatus: (payload) => event.sender.send('installer:status', payload),
-    onProgress: (payload) => event.sender.send('installer:progress', payload),
-    onOutput: (payload) => event.sender.send('installer:output', payload),
-  });
-  return outcome.results;
+  try {
+    const outcome = await executeInstallSequence({
+      selectedTools: normalizeSelectedTools(selectedTools),
+      signal: controller.signal,
+      config,
+      destinationDir,
+      onStatus: (payload) => sendInstallerEvent(sender, 'installer:status', payload),
+      onProgress: (payload) => sendInstallerEvent(sender, 'installer:progress', payload),
+      onOutput: (payload) => sendInstallerEvent(sender, 'installer:output', payload),
+    });
+    return outcome.results;
+  } finally {
+    sender.removeListener('destroyed', abortOnDestroy);
+    installControllers.delete(senderId);
+  }
+});
+
+ipcMain.handle('app:cancel-install', (event) => {
+  const controller = installControllers.get(event.sender.id);
+  if (!controller) return false;
+  controller.abort();
+  return true;
 });
 
 ipcMain.handle('app:open-ccswitch', async () => {
   const environment = await detectEnvironment();
   const detection = environment.tools?.ccswitch;
   if (!detection?.found || !detection.path) throw new Error('还没有检测到 CC Switch，请先完成安装。');
-  if (detection.protocolRegistered === false) throw new Error('CC Switch 的 ccswitch:// 协议未注册，请重新安装 CC Switch。');
+  if (detection.protocolRegistered === false || detection.protocolMatches === false) throw new Error('CC Switch 的 ccswitch:// 协议未正确注册，请重新安装 CC Switch。');
   const error = await shell.openPath(detection.path);
   if (error) throw new Error(`无法打开 CC Switch：${error}`);
   return { opened: true, path: detection.path };
 });
 
-ipcMain.handle('app:open-ccswitch-import', async (_event, { appId, apiKey, availableModels = [] }) => {
+ipcMain.handle('app:open-ccswitch-import', async (_event, rawPayload) => {
+  const { appId, apiKey, model } = normalizeIpcPayload(rawPayload);
   if (!['codex', 'claude'].includes(appId)) throw new Error('不支持的工具导入类型。');
   const environment = await detectEnvironment();
   if (!environment.tools?.ccswitch?.found) throw new Error('还没有检测到 CC Switch，请先完成安装。');
-  if (environment.tools.ccswitch.protocolRegistered === false) throw new Error('CC Switch 的 ccswitch:// 协议未注册，请重新安装 CC Switch。');
-  const links = getAdapter().adapter.buildCcswitchLinks({ apiKey: normalizeApiKey(apiKey), availableModels: normalizeModels(availableModels) });
+  if (environment.tools.ccswitch.protocolRegistered === false || environment.tools.ccswitch.protocolMatches === false) throw new Error('CC Switch 的 ccswitch:// 协议未正确注册，请重新安装 CC Switch。');
+  if (appId === 'codex' && (typeof model !== 'string' || !model.trim())) throw new Error('请先为 Codex 选择模型。');
+  const links = getAdapter().adapter.buildCcswitchLinks({ apiKey: normalizeApiKey(apiKey), models: { [appId]: typeof model === 'string' ? model.trim() : undefined } });
   const link = links[appId];
   if (!link) throw new Error(`没有可用于 ${appId} 的模型配置，请先在中转站启用对应模型。`);
   await shell.openExternal(link);
   return { opened: true, appId, requiresUserConfirmation: true };
 });
 
-ipcMain.handle('app:health-check', async (_event, { apiKey, selectedTools = [] }) => {
+ipcMain.handle('app:health-check', async (_event, rawPayload) => {
+  const { apiKey, selectedTools = [] } = normalizeIpcPayload(rawPayload);
   const config = getSiteConfig();
   const { adapter } = getAdapter();
   const provider = await adapter.validateApiKey(normalizeApiKey(apiKey));
@@ -142,10 +198,13 @@ ipcMain.handle('app:health-check', async (_event, { apiKey, selectedTools = [] }
   ];
   const tools = {};
   for (const toolId of [...new Set(requiredTools)]) tools[toolId] = await verifyTool(toolId, environment);
+  const environmentOk = provider.ok && Object.values(tools).every((item) => item.ok);
+  const requiresCcswitchConfirmation = config.features.ccswitch !== false;
   return {
-    ok: provider.ok && Object.values(tools).every((item) => item.ok),
+    ok: environmentOk && !requiresCcswitchConfirmation,
+    environmentOk,
     configurationVerified: false,
-    requiresCcswitchConfirmation: config.features.ccswitch !== false,
+    requiresCcswitchConfirmation,
     provider: { ok: provider.ok, modelCount: provider.models.length },
     tools,
   };
@@ -170,6 +229,10 @@ app.whenReady().then(() => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
+});
+
+app.on('before-quit', () => {
+  for (const controller of installControllers.values()) controller.abort();
 });
 
 app.on('window-all-closed', () => {

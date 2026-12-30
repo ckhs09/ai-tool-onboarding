@@ -101,6 +101,22 @@ async function readCcswitchProtocol(execFileImpl = execFileAsync) {
   return { registered: false, command: null };
 }
 
+function extractProtocolExecutable(command) {
+  const value = String(command || '').trim();
+  const quoted = value.match(/^\s*"([^"]+)"/);
+  return (quoted ? quoted[1] : value.split(/\s+/)[0] || '').trim();
+}
+
+function normalizeWindowsPath(value) {
+  return String(value || '').replace(/^"|"$/g, '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+}
+
+function protocolMatchesDetection(protocolCommand, detectionPath) {
+  const protocolPath = normalizeWindowsPath(extractProtocolExecutable(protocolCommand));
+  const detectedPath = normalizeWindowsPath(detectionPath);
+  return Boolean(protocolPath && detectedPath && protocolPath === detectedPath);
+}
+
 async function refreshProcessPath() {
   if (process.platform !== 'win32') return process.env.PATH || '';
   const currentPath = process.env.Path || process.env.PATH || '';
@@ -163,7 +179,8 @@ async function detectTool(toolId) {
   const detection = await findCommand(TOOL_CANDIDATES[toolId] || [], [...windowsCandidates(toolId), ...registryPaths]);
   if (toolId !== 'ccswitch' || !detection.found) return detection;
   const protocol = await readCcswitchProtocol();
-  return { ...detection, protocolRegistered: protocol.registered, protocolCommand: protocol.command };
+  const protocolMatches = protocol.registered === true && protocolMatchesDetection(protocol.command, detection.path);
+  return { ...detection, protocolRegistered: protocol.registered, protocolCommand: protocol.command, protocolMatches };
 }
 
 async function detectEnvironment() {
@@ -193,6 +210,7 @@ async function verifyTool(toolId, environment = null) {
   if (!detection.found) return { ok: false, toolId, found: false, reason: '未检测到安装文件或命令。' };
   if (toolId === 'ccswitch') {
     if (detection.protocolRegistered === false) return { ok: false, toolId, found: true, detection, reason: '已找到 CC Switch，但 ccswitch:// 协议未注册。请重新安装 CC Switch。' };
+    if (detection.protocolRegistered === true && detection.protocolMatches === false) return { ok: false, toolId, found: true, detection, reason: 'ccswitch:// 协议指向了另一份程序。请重新安装或修复 CC Switch。' };
     return { ok: true, toolId, found: true, version: null, detection, note: '已检测到 CC Switch 应用和导入协议。' };
   }
   try {
@@ -205,4 +223,4 @@ async function verifyTool(toolId, environment = null) {
   }
 }
 
-module.exports = { detectEnvironment, detectTool, verifyTool, findCommand, refreshProcessPath, expandWindowsEnvironment, windowsCandidates, windowsRegistryCandidates, extractWindowsInstalledPaths, readCcswitchProtocol, windowsSystemExecutable, TOOL_CANDIDATES };
+module.exports = { detectEnvironment, detectTool, verifyTool, findCommand, refreshProcessPath, expandWindowsEnvironment, windowsCandidates, windowsRegistryCandidates, extractWindowsInstalledPaths, readCcswitchProtocol, extractProtocolExecutable, normalizeWindowsPath, protocolMatchesDetection, windowsSystemExecutable, TOOL_CANDIDATES };

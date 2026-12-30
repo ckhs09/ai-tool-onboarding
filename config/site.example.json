@@ -23,17 +23,18 @@
   "downloads": {
     "ccswitch": {
       "releaseApiUrl": "",
+      "githubReleaseApiUrl": "",
+      "metadataUrl": "",
       "mirrorBaseUrl": "",
       "fallbackUrls": []
     },
     "codex": {
       "releaseApiUrl": "",
+      "githubReleaseApiUrl": "",
+      "metadataUrl": "",
       "mirrorBaseUrl": "",
       "fallbackUrls": []
     },
     "claudeCode": {}
   }
 }
-
-
-

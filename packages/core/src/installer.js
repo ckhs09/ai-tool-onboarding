@@ -32,7 +32,7 @@ const INSTALL_MANIFEST = {
     id: 'node-runtime',
     kind: 'winget',
     executable: process.platform === 'win32' ? 'winget.exe' : 'winget',
-    args: ['install', '--id', 'OpenJS.NodeJS.LTS', '--exact', '--accept-source-agreements', '--accept-package-agreements'],
+    args: ['install', '--id', 'OpenJS.NodeJS.LTS', '--exact', '--source', 'winget', '--disable-interactivity', '--accept-source-agreements', '--accept-package-agreements'],
     verify: ['node', '--version'],
     note: 'Optional compatibility task for forks that still choose an npm-based Codex fallback. The Windows MVP uses the standalone Codex binary by default.',
   },
@@ -46,7 +46,7 @@ const INSTALL_MANIFEST = {
     id: 'claude-code',
     kind: 'winget',
     executable: process.platform === 'win32' ? 'winget.exe' : 'winget',
-    args: ['install', '--id', 'Anthropic.ClaudeCode', '--exact', '--accept-source-agreements', '--accept-package-agreements'],
+    args: ['install', '--id', 'Anthropic.ClaudeCode', '--exact', '--source', 'winget', '--disable-interactivity', '--accept-source-agreements', '--accept-package-agreements'],
     verify: ['claude', '--version'],
     note: 'Windows uses the declared winget package. If a station needs another source, replace this manifest in a fork rather than executing a remote script.',
   },
@@ -62,9 +62,11 @@ function getInstallPlan(toolIds) {
 async function resolveInstallManifest(toolId, options = {}) {
   const manifest = getInstallPlan([toolId])[0];
   if (toolId === 'ccswitch') {
-    const release = options.releaseApiUrl
-      ? await resolveLatestGitHubRelease(options)
-      : await resolveLatestRelease(options);
+    const release = options.metadataUrl
+      ? await resolveLatestRelease({ ...options, latestUrl: options.metadataUrl })
+      : options.releaseApiUrl
+        ? await resolveLatestGitHubRelease(options)
+        : await resolveLatestRelease(options);
     return {
       ...manifest,
       version: release.version,
@@ -98,7 +100,7 @@ async function resolveInstallManifest(toolId, options = {}) {
   return manifest;
 }
 
-function runProcess({ executable, args, cwd, onOutput, timeoutMs = 30 * 60 * 1000, successCodes = [0] }) {
+function runProcess({ executable, args, cwd, onOutput, timeoutMs = 30 * 60 * 1000, successCodes = [0], signal }) {
   return new Promise((resolve, reject) => {
     let settled = false;
     const child = spawn(executable, args, {
@@ -111,12 +113,20 @@ function runProcess({ executable, args, cwd, onOutput, timeoutMs = 30 * 60 * 100
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
       reject(error);
     };
-    const timer = setTimeout(() => {
+    let timer;
+    const cancel = () => {
+      try { child.kill(); } catch { /* process may already have exited */ }
+      finishError(new Error('安装已取消。'));
+    };
+    timer = setTimeout(() => {
       try { child.kill(); } catch { /* process may already have exited */ }
       finishError(new Error(`${executable} 执行超时，请检查网络、权限或安装器窗口。`));
     }, timeoutMs);
+    if (signal?.aborted) return cancel();
+    signal?.addEventListener('abort', cancel, { once: true });
     child.stdout?.on('data', (chunk) => { output += chunk; onOutput?.(String(chunk)); });
     child.stderr?.on('data', (chunk) => { output += chunk; onOutput?.(String(chunk)); });
     child.on('error', (error) => {
@@ -129,6 +139,7 @@ function runProcess({ executable, args, cwd, onOutput, timeoutMs = 30 * 60 * 100
     });
     child.on('close', (code) => {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
       if (settled) return;
       if (successCodes.includes(code)) {
         settled = true;
@@ -147,40 +158,76 @@ function getDefaultToolBinDir() {
   return path.join(os.homedir(), '.local', 'bin');
 }
 
-async function readUserPath() {
+async function readUserPath(execFileImpl = execFileAsync) {
   if (process.platform !== 'win32') return process.env.PATH || '';
   try {
-    const result = await execFileAsync(windowsSystemExecutable('reg.exe'), ['QUERY', 'HKCU\\Environment', '/v', 'Path'], { windowsHide: true });
+    const result = await execFileImpl(windowsSystemExecutable('reg.exe'), ['QUERY', 'HKCU\\Environment', '/v', 'Path'], { windowsHide: true });
     const line = String(result.stdout || '').split(/\r?\n/).find((item) => /REG_(EXPAND_)?SZ\s+/i.test(item));
     return line ? line.replace(/^.*?REG_(?:EXPAND_)?SZ\s+/i, '').trim() : '';
-  } catch {
+  } catch (error) {
+    // reg.exe returns exit code 1 when HKCU\Environment\Path does not exist.
+    // That is a valid empty PATH, while other failures must not overwrite it.
+    if (error?.code === 1) return '';
     return null;
   }
+}
+
+function mergeUserPath(userPath, directory) {
+  const normalized = path.resolve(directory).replace(/[\\/]$/, '').toLowerCase();
+  const entries = String(userPath || '').split(';').map((entry) => entry.trim()).filter(Boolean);
+  const uniqueEntries = [];
+  const seen = new Set();
+  for (const entry of entries) {
+    const key = entry.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      uniqueEntries.push(entry);
+    }
+  }
+  if (!uniqueEntries.some((entry) => entry.replace(/[\\/]$/, '').toLowerCase() === normalized)) uniqueEntries.push(directory);
+  return uniqueEntries;
 }
 
 async function ensureUserPath(directory, options = {}) {
   const normalized = path.resolve(directory).replace(/[\\/]$/, '').toLowerCase();
   const currentPath = process.env.Path || process.env.PATH || '';
-  const alreadyCurrent = currentPath.split(path.delimiter).some((entry) => entry.replace(/[\\/]$/, '').toLowerCase() === normalized);
-  if (alreadyCurrent || options.addToPath === false) return { changed: false, directory };
+  if (options.addToPath === false) return { changed: false, directory };
 
   if (process.platform !== 'win32') {
+    if (currentPath.split(path.delimiter).some((entry) => entry.replace(/[\\/]$/, '').toLowerCase() === normalized)) return { changed: false, directory };
     process.env.PATH = `${directory}${path.delimiter}${currentPath}`;
     return { changed: true, directory };
   }
 
   const userPath = await readUserPath();
   if (userPath === null) throw new Error('无法读取现有用户 PATH，已停止写入，避免覆盖你的环境变量。');
-  const entries = userPath.split(';').map((entry) => entry.trim()).filter(Boolean);
-  if (!entries.some((entry) => entry.replace(/[\\/]$/, '').toLowerCase() === normalized)) entries.push(directory);
+  const uniqueEntries = mergeUserPath(userPath, directory);
+  const existingUserPath = String(userPath || '').split(';').map((entry) => entry.trim()).filter(Boolean);
+  const changed = uniqueEntries.length !== existingUserPath.length || uniqueEntries.some((entry, index) => entry.toLowerCase() !== existingUserPath[index]?.toLowerCase());
+  if (!changed) {
+    process.env.Path = [...new Map(currentPath.split(';').filter(Boolean).map((entry) => [entry.toLowerCase(), entry])).values()].join(';');
+    process.env.PATH = process.env.Path;
+    return { changed: false, directory, broadcasted: false };
+  }
   await runProcess({
     executable: windowsSystemExecutable('reg.exe'),
-    args: ['ADD', 'HKCU\\Environment', '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', entries.join(';'), '/f'],
+    args: ['ADD', 'HKCU\\Environment', '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', uniqueEntries.join(';'), '/f'],
     onOutput: options.onOutput,
   });
-  process.env.Path = `${directory};${currentPath}`;
-  process.env.PATH = process.env.Path;
-  return { changed: true, directory };
+  try {
+    await runProcess({
+      executable: windowsSystemExecutable('rundll32.exe'),
+      args: ['user32.dll,UpdatePerUserSystemParameters'],
+      timeoutMs: 10_000,
+      onOutput: options.onOutput,
+    });
+  } catch {
+    // The registry value is already updated; a new terminal will still receive it.
+  }
+  const refreshedPath = [...new Map([...currentPath.split(';').filter(Boolean), directory].map((entry) => [entry.toLowerCase(), entry])).values()].join(';');
+  process.env.Path = refreshedPath;
+  process.env.PATH = refreshedPath;
+  return { changed: true, directory, broadcasted: true };
 }
 
 async function installBinaryArtifact({ artifactPath, installDir, fileName, onOutput, addToPath = true }) {
@@ -220,18 +267,26 @@ async function executeInstall(toolId, options = {}) {
       fallbackUrls: options.fallbackUrls || [],
       fetchImpl: options.fetchImpl,
       onProgress: options.onProgress,
+      signal: options.signal,
+      maxBytes: options.maxDownloadBytes,
     });
     if (options.installPackage === false) return { downloaded: true, artifact, manifest: resolved };
     if ((options.platform || process.platform) !== 'win32') throw new Error('CC Switch MSI installation is only implemented for Windows.');
-    const installed = await runProcess({
-      executable: windowsSystemExecutable('msiexec.exe'),
-      args: ['/i', artifact.path, '/passive', '/norestart'],
-      successCodes: [0, 1641, 3010],
-      onOutput: options.onOutput,
-    });
-    const verification = await verifyInstalled(toolId, { ...options, environment: undefined });
-    const artifactCleaned = cleanupArtifact(artifact);
-    return { ...installed, rebootRequired: [1641, 3010].includes(installed.code), artifact: { ...artifact, cleaned: artifactCleaned }, manifest: resolved, verification };
+    try {
+      const installed = await runProcess({
+        executable: windowsSystemExecutable('msiexec.exe'),
+        args: ['/i', artifact.path, '/passive', '/norestart'],
+        successCodes: [0, 1641, 3010],
+        onOutput: options.onOutput,
+        signal: options.signal,
+      });
+      const verification = await verifyInstalled(toolId, { ...options, environment: undefined });
+      const artifactCleaned = cleanupArtifact(artifact);
+      return { ...installed, rebootRequired: [1641, 3010].includes(installed.code), artifact: { ...artifact, cleaned: artifactCleaned }, manifest: resolved, verification };
+    } catch (error) {
+      cleanupArtifact(artifact);
+      throw error;
+    }
   }
   if (toolId === 'codex') {
     const resolved = await resolveInstallManifest(toolId, {
@@ -249,24 +304,31 @@ async function executeInstall(toolId, options = {}) {
       fallbackUrls: options.fallbackUrls || [],
       fetchImpl: options.fetchImpl,
       onProgress: options.onProgress,
+      signal: options.signal,
+      maxBytes: options.maxDownloadBytes,
     });
     if (options.installPackage === false) return { downloaded: true, artifact, manifest: resolved };
     if ((options.platform || process.platform) !== 'win32') throw new Error('Codex standalone installation is only implemented for Windows in this MVP.');
     const installDir = options.installDir || getDefaultToolBinDir();
-    const installedBinary = await installBinaryArtifact({
-      artifactPath: artifact.path,
-      installDir,
-      fileName: 'codex.exe',
-      onOutput: options.onOutput,
-      addToPath: options.addToPath,
-    });
-    const verification = await verifyInstalled(toolId, { ...options, environment: undefined, verificationPath: installedBinary.targetPath });
-    const artifactCleaned = cleanupArtifact(artifact);
-    return { installed: true, ...installedBinary, artifact: { ...artifact, cleaned: artifactCleaned }, manifest: resolved, verification };
+    try {
+      const installedBinary = await installBinaryArtifact({
+        artifactPath: artifact.path,
+        installDir,
+        fileName: 'codex.exe',
+        onOutput: options.onOutput,
+        addToPath: options.addToPath,
+      });
+      const verification = await verifyInstalled(toolId, { ...options, environment: undefined, verificationPath: installedBinary.targetPath });
+      const artifactCleaned = cleanupArtifact(artifact);
+      return { installed: true, ...installedBinary, artifact: { ...artifact, cleaned: artifactCleaned }, manifest: resolved, verification };
+    } catch (error) {
+      cleanupArtifact(artifact);
+      throw error;
+    }
   }
   if (manifest.kind === 'download' || manifest.kind === 'release-binary') throw new Error(`${toolId} installer source is not configured yet`);
   if (options.dryRun !== false) return { dryRun: true, manifest };
-  const installed = await runProcess({ ...manifest, onOutput: options.onOutput });
+  const installed = await runProcess({ ...manifest, onOutput: options.onOutput, signal: options.signal });
   const verification = await verifyInstalled(toolId, { ...options, environment: undefined });
   return { ...installed, verification };
 }
@@ -280,6 +342,8 @@ module.exports = {
   verifyInstalled,
   getDefaultToolBinDir,
   ensureUserPath,
+  readUserPath,
+  mergeUserPath,
+  windowsSystemExecutable,
   installBinaryArtifact,
 };
-

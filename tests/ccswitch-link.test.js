@@ -37,3 +37,15 @@ test('rejects Codex links without a model', () => {
     apiKey: 'sk-demo-key',
   }), /require a model/);
 });
+
+test('allows Claude imports without a forced model', () => {
+  const link = buildCcswitchImportLink({
+    app: 'claude',
+    name: 'Demo',
+    endpoint: 'https://relay.example.com',
+    apiKey: 'sk-demo-key',
+    apiFormat: 'anthropic',
+  });
+  assert.match(link, /app=claude/);
+  assert.doesNotMatch(link, /model=/);
+});

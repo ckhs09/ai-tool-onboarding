@@ -43,13 +43,13 @@ function buildCcswitchImportLink({
 function buildNewApiLinks({ providerName, baseUrl, apiKey, models = {}, homepage }) {
   const normalized = baseUrl.replace(/\/$/, '');
   const links = {};
-  if (models.claude) {
+  if (Object.prototype.hasOwnProperty.call(models, 'claude')) {
     links.claude = buildCcswitchImportLink({
       app: 'claude',
       name: providerName,
       endpoint: normalized,
       apiKey,
-      model: models.claude,
+      model: models.claude || undefined,
       apiFormat: 'anthropic',
       homepage,
     });

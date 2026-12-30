@@ -3,13 +3,18 @@ let selectedTools = [];
 let apiKey = '';
 let connectionResult = null;
 let installerStatuses = new Map();
+let selectedModels = {};
+let siteConfig = null;
+let importStates = new Map();
+let installationRunning = false;
+let cancellationRequested = false;
 
 function showStep(name) {
   for (const step of steps) document.querySelector(`[data-step="${step}"]`).classList.toggle('hidden', step !== name);
 }
 
 function statusLabel(status) {
-  return ({ running: '进行中', succeeded: '已完成', skipped: '已安装', failed: '失败' }[status] || '等待');
+  return ({ running: '进行中', succeeded: '已完成', skipped: '已安装', failed: '失败', cancelled: '已取消' }[status] || '等待');
 }
 
 function renderPlan(plan) {
@@ -67,6 +72,55 @@ function renderEnvironment(environment) {
   }
 }
 
+
+function renderModelSelection() {
+  const container = document.getElementById('model-selection');
+  container.replaceChildren();
+  const models = connectionResult?.models || [];
+  if (models.length === 0) return;
+  const heading = document.createElement('p');
+  heading.className = 'muted';
+  heading.textContent = '请选择每个工具实际使用的模型。不会再自动把模型列表第一个静默分配给所有工具。';
+  container.appendChild(heading);
+  for (const tool of selectedTools) {
+    const appId = appIdForTool(tool);
+    const row = document.createElement('label');
+    row.className = 'model-row';
+    const title = document.createElement('span');
+    title.textContent = tool === 'codex' ? 'Codex 模型' : 'Claude Code 模型';
+    const select = document.createElement('select');
+    select.className = 'text-input model-select';
+    select.dataset.appId = appId;
+    const configured = siteConfig?.provider?.defaultModels?.[appId];
+    const preferred = configured && models.includes(configured) ? configured : (appId === 'codex' && models.length === 1 ? models[0] : '');
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = appId === 'claude' ? '不指定（使用 Claude Code 默认模型）' : '请选择模型';
+    select.appendChild(placeholder);
+    for (const model of models) {
+      const option = document.createElement('option');
+      option.value = model;
+      option.textContent = model;
+      option.selected = model === preferred;
+      select.appendChild(option);
+    }
+    selectedModels[appId] = preferred;
+    select.addEventListener('change', () => { selectedModels[appId] = select.value; });
+    row.append(title, select);
+    container.appendChild(row);
+  }
+}
+
+function validateSelectedModels() {
+  const missing = selectedTools.find((tool) => appIdForTool(tool) === 'codex' && !selectedModels[appIdForTool(tool)]);
+  if (missing) {
+    const label = missing === 'codex' ? 'Codex' : 'Claude Code';
+    alert(`请先为 ${label} 选择模型。`);
+    return false;
+  }
+  return true;
+}
+
 function appIdForTool(tool) {
   return tool === 'claude-code' ? 'claude' : tool;
 }
@@ -80,20 +134,30 @@ function renderImportActions() {
   container.appendChild(notice);
 
   for (const tool of selectedTools) {
+    const appId = appIdForTool(tool);
     const label = tool === 'codex' ? '配置 Codex' : '配置 Claude Code';
     const button = document.createElement('button');
     button.className = 'secondary import-button';
     button.type = 'button';
     button.textContent = label;
     button.addEventListener('click', async () => {
+      const status = document.getElementById('import-status');
+      if (importStates.get(appId) === 'opened') {
+        importStates.set(appId, 'confirmed');
+        button.textContent = '已确认导入';
+        status.textContent = `${label} 已由你确认在 CC Switch 中完成导入。程序仍无法读取 CC Switch 内部配置。`;
+        status.className = 'status-line';
+        return;
+      }
       button.disabled = true;
       button.textContent = '正在打开 CC Switch…';
-      const status = document.getElementById('import-status');
       status.textContent = '正在唤起 CC Switch…';
       status.className = 'status-line';
       try {
-        await window.onboarding.openCcswitchImport(appIdForTool(tool), apiKey, connectionResult?.models || []);
-        button.textContent = '等待你在 CC Switch 中确认';
+        await window.onboarding.openCcswitchImport(appId, apiKey, selectedModels[appId]);
+        importStates.set(appId, 'opened');
+        button.disabled = false;
+        button.textContent = '我已在 CC Switch 确认';
         status.textContent = '导入请求已发送。请在 CC Switch 中点击确认，完成后再继续。';
         status.className = 'status-line success';
       } catch (error) {
@@ -114,15 +178,20 @@ async function runHealthCheck() {
   try {
     const result = await window.onboarding.healthCheck(apiKey, selectedTools);
     const failedTools = Object.values(result.tools).filter((item) => !item.ok);
-    if (result.ok && !result.requiresCcswitchConfirmation) {
-      status.textContent = '环境检查通过，中转站 Key 和本机工具已检测。真实 AI 请求尚未验证。';
-      status.className = 'status-line success';
-    } else if (result.ok && result.requiresCcswitchConfirmation) {
-      status.textContent = '环境检查通过，但还需要你在 CC Switch 中确认导入。程序不会把“已唤起”当成“已配置”。';
-      status.className = 'status-line';
-    } else {
+    const environmentOk = result.environmentOk ?? result.ok;
+    const allConfirmed = selectedTools.every((tool) => importStates.get(appIdForTool(tool)) === 'confirmed');
+    if (!environmentOk) {
       const reason = failedTools[0]?.reason || '请先完成环境检查。';
       status.textContent = `环境检查未完成：${reason}`;
+      status.className = 'status-line error';
+    } else if (!result.requiresCcswitchConfirmation) {
+      status.textContent = '环境检查通过，中转站 Key 和本机工具已检测。真实 AI 请求尚未验证。';
+      status.className = 'status-line success';
+    } else if (allConfirmed) {
+      status.textContent = '环境检查通过，你已确认导入请求。CC Switch 内部配置和真实 AI 请求仍未由助手自动验证。';
+      status.className = 'status-line';
+    } else {
+      status.textContent = '环境检查通过，但还没有确认每个 CC Switch 导入请求。';
       status.className = 'status-line error';
     }
   } catch (error) {
@@ -132,8 +201,18 @@ async function runHealthCheck() {
 }
 
 async function boot() {
-  const config = await window.onboarding.getConfig();
+  siteConfig = await window.onboarding.getConfig();
+  const config = siteConfig;
   document.getElementById('brand-name').textContent = config.brand.name || 'AI 工具接入助手';
+  if (config.platform && !config.platform.supported) {
+    const startButton = document.getElementById('start-button');
+    startButton.disabled = true;
+    startButton.textContent = '当前系统不支持';
+    const note = document.createElement('p');
+    note.className = 'status-line error';
+    note.textContent = '当前版本只支持 Windows 10/11 64 位系统。';
+    startButton.parentElement.appendChild(note);
+  }
   document.getElementById('support-button').addEventListener('click', () => window.onboarding.openSupport());
   document.getElementById('open-provider-button').addEventListener('click', () => window.onboarding.openProviderWebsite());
   if (config.features.codex === false) document.querySelector('input[value="codex"]')?.closest('.tool-option')?.remove();
@@ -172,6 +251,8 @@ async function boot() {
       showStep('checking');
       document.getElementById('environment').textContent = '正在检查，请稍候…';
       renderEnvironment(await window.onboarding.detectEnvironment());
+      selectedModels = {};
+      renderModelSelection();
     } catch (error) {
       status.textContent = error.message || '验证失败，请检查 API Key。';
       status.className = 'status-line error';
@@ -179,6 +260,7 @@ async function boot() {
   });
 
   document.getElementById('next-to-plan').addEventListener('click', async () => {
+    if (!validateSelectedModels()) return;
     showStep('plan');
     installerStatuses = new Map();
     renderPlan(await window.onboarding.buildPlan(selectedTools));
@@ -186,21 +268,55 @@ async function boot() {
   document.getElementById('install-button').addEventListener('click', async () => {
     const button = document.getElementById('install-button');
     const status = document.getElementById('installation-status');
+    const cancelButton = document.getElementById('cancel-install-button');
+    installationRunning = true;
+    cancellationRequested = false;
     button.disabled = true;
+    cancelButton.disabled = false;
     status.textContent = '正在安装，请不要关闭窗口…';
     status.className = 'status-line';
     try {
       const results = await window.onboarding.executeInstallPlan(selectedTools);
       const failed = results.find((item) => !item.ok);
+      if (failed?.cancelled) throw new Error('安装已取消。');
       if (failed) throw new Error(`${failed.toolId} 安装失败：${failed.error}`);
       status.textContent = '安装和环境检查已完成。接下来请在 CC Switch 中确认配置导入。';
       status.className = 'status-line success';
       renderImportActions();
+      cancelButton.disabled = true;
+      installationRunning = false;
+      cancellationRequested = false;
       showStep('done');
     } catch (error) {
       status.textContent = error.message || '安装失败，请重试。';
       status.className = 'status-line error';
       button.disabled = false;
+      cancelButton.disabled = true;
+      installationRunning = false;
+      cancellationRequested = false;
+    }
+  });
+  document.getElementById('cancel-install-button').addEventListener('click', async () => {
+    if (!installationRunning || cancellationRequested) return;
+    const cancelButton = document.getElementById('cancel-install-button');
+    const status = document.getElementById('installation-status');
+    cancellationRequested = true;
+    cancelButton.disabled = true;
+    status.textContent = '正在取消安装，请稍候…';
+    status.className = 'status-line';
+    try {
+      const accepted = await window.onboarding.cancelInstall();
+      if (!accepted && installationRunning) {
+        cancellationRequested = false;
+        cancelButton.disabled = false;
+        status.textContent = '当前安装任务无法取消，请等待它结束。';
+        status.className = 'status-line error';
+      }
+    } catch (error) {
+      cancellationRequested = false;
+      cancelButton.disabled = false;
+      status.textContent = error.message || '取消安装失败，请稍候重试。';
+      status.className = 'status-line error';
     }
   });
   document.getElementById('open-ccswitch-button').addEventListener('click', async () => {
@@ -224,6 +340,10 @@ async function boot() {
     document.getElementById('health-status').textContent = '';
     apiKey = '';
     connectionResult = null;
+    selectedModels = {};
+    importStates = new Map();
+    cancellationRequested = false;
+    document.getElementById('model-selection').replaceChildren();
     showStep('welcome');
   });
 }

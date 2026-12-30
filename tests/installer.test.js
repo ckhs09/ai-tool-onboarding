@@ -61,3 +61,51 @@ test('builds a CC Switch dry-run manifest from release metadata', async () => {
   assert.equal(result.dryRun, true);
   assert.equal(result.manifest.digest, 'b'.repeat(64));
 });
+
+test('supports explicit CC Switch metadata URLs without using the GitHub parser', async () => {
+  const manifest = await resolveInstallManifest('ccswitch', {
+    platform: 'win32',
+    arch: 'x64',
+    metadataUrl: 'https://mirror.example/ccswitch/latest.json',
+    fetchImpl: async (url) => {
+      assert.equal(url, 'https://mirror.example/ccswitch/latest.json');
+      return new Response(JSON.stringify({
+        version: '4.0.66',
+        platforms: { 'windows-x86_64': { url: 'https://download.example/ccswitch-4.0.66.msi', digest: 'd'.repeat(64) } },
+      }), { status: 200 });
+    },
+  });
+  assert.equal(manifest.version, '4.0.66');
+  assert.equal(manifest.digest, 'd'.repeat(64));
+});
+
+
+test('validates a publishable site config without allowing secret fields', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { assertSafeSiteConfig } = require('../scripts/package-windows');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-onboarding-package-'));
+  const valid = path.join(root, 'valid.json');
+  fs.writeFileSync(valid, JSON.stringify({ provider: { baseUrl: 'https://relay.example.com' } }));
+  assert.doesNotThrow(() => assertSafeSiteConfig(valid));
+  const invalid = path.join(root, 'invalid.json');
+  fs.writeFileSync(invalid, JSON.stringify({ provider: { baseUrl: 'https://relay.example.com', apiKey: 'sk-secret' } }));
+  assert.throws(() => assertSafeSiteConfig(invalid), /secret field|敏感字段/);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('rejects example.com and public HTTP publish configs', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { assertSafeSiteConfig } = require('../scripts/package-windows');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-onboarding-package-url-'));
+  const example = path.join(root, 'example.json');
+  fs.writeFileSync(example, JSON.stringify({ provider: { baseUrl: 'https://example.com' } }));
+  assert.throws(() => assertSafeSiteConfig(example), /example.com/);
+  const http = path.join(root, 'http.json');
+  fs.writeFileSync(http, JSON.stringify({ provider: { baseUrl: 'http://relay.example.com' } }));
+  assert.throws(() => assertSafeSiteConfig(http), /HTTPS/);
+  fs.rmSync(root, { recursive: true, force: true });
+});

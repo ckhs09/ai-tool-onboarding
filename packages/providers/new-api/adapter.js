@@ -35,18 +35,17 @@ class NewApiAdapter {
     return client.validateApiKey();
   }
 
-  resolveModels(availableModels = []) {
-    const fallback = availableModels[0] || '';
+  resolveModels(availableModels = [], selectedModels = {}) {
     return {
-      codex: this.defaultModels.codex || fallback,
-      claude: this.defaultModels.claude || fallback,
+      codex: selectedModels.codex || this.defaultModels.codex || (availableModels.length === 1 ? availableModels[0] : ''),
+      claude: selectedModels.claude || this.defaultModels.claude || '',
     };
   }
 
-  buildCcswitchLinks({ apiKey, models = this.defaultModels, availableModels = [] }) {
+  buildCcswitchLinks({ apiKey, models = {}, availableModels = [], selectedModels = {} }) {
     const resolvedModels = Object.keys(models || {}).some((key) => models[key])
       ? models
-      : this.resolveModels(availableModels);
+      : this.resolveModels(availableModels, selectedModels);
     return buildNewApiLinks({
       providerName: this.providerName,
       baseUrl: this.baseUrl,
