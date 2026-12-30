@@ -73,3 +73,14 @@ test('turns a network failure into an actionable mirror hint', async () => {
   fs.rmSync(tempDir, { recursive: true, force: true });
 });
 
+
+test('rejects insecure public download sources', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-onboarding-'));
+  await assert.rejects(() => downloadAndVerify({
+    url: 'http://download.example/installer.msi',
+    destinationDir: tempDir,
+    fileName: 'installer.msi',
+    expectedSha256: '0'.repeat(64),
+  }), /下载源必须使用 HTTPS/);
+  fs.rmSync(tempDir, { recursive: true, force: true });
+});

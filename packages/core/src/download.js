@@ -2,6 +2,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
+function assertSecureDownloadUrl(value) {
+  let parsed;
+  try { parsed = new URL(value); } catch { throw new Error('下载地址无效。'); }
+  const host = parsed.hostname.toLowerCase();
+  const local = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && local)) {
+    throw new Error('下载源必须使用 HTTPS；HTTP 仅允许本机调试。');
+  }
+  return parsed.toString();
+}
+
 async function downloadOne({ url, destinationDir, fileName, expectedSha256, fetchImpl, onProgress }) {
   let response;
   try {
@@ -64,7 +75,7 @@ async function downloadAndVerify({
   if (!expectedSha256 || !/^[a-f0-9]{64}$/i.test(expectedSha256)) {
     throw new Error('A SHA-256 digest is required before downloading an installer.');
   }
-  const urls = [...new Set([url, ...fallbackUrls].filter(Boolean))];
+  const urls = [...new Set([url, ...fallbackUrls].filter(Boolean))].map(assertSecureDownloadUrl);
   if (urls.length === 0) throw new Error('No installer download URL is configured.');
   const failures = [];
   for (const candidate of urls) {
@@ -80,5 +91,7 @@ async function downloadAndVerify({
   throw new Error(`Installer download failed after retries and fallback sources. ${failures.slice(-3).join(' | ')}`);
 }
 
-module.exports = { downloadAndVerify, downloadOne };
+module.exports = { downloadAndVerify, downloadOne, assertSecureDownloadUrl };
+
+
 
