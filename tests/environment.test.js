@@ -42,3 +42,11 @@ test('reads CC Switch install location from Windows uninstall registry', () => {
   assert.equal(extractWindowsInstalledPaths(output).includes('D:\\1010\\cc-switch.exe'), true);
 });
 
+
+test('fails CC Switch verification when its deep-link protocol is known to be missing', async () => {
+  const result = await verifyTool('ccswitch', {
+    tools: { ccswitch: { found: true, path: 'C:\\Program Files\\CC Switch\\CCSwitch.exe', protocolRegistered: false } },
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /协议未注册/);
+});

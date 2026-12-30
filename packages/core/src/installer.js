@@ -11,6 +11,16 @@ const { verifyTool } = require('./environment');
 
 const execFileAsync = promisify(execFile);
 
+function windowsSystemExecutable(name) {
+  if (process.platform !== 'win32') return name;
+  return path.join(process.env.WINDIR || 'C:\\Windows', 'System32', name);
+}
+
+function cleanupArtifact(artifact) {
+  if (!artifact?.path) return false;
+  try { fs.rmSync(artifact.path, { force: true }); return true; } catch { return false; }
+}
+
 const INSTALL_MANIFEST = {
   ccswitch: {
     id: 'ccswitch',
@@ -140,11 +150,11 @@ function getDefaultToolBinDir() {
 async function readUserPath() {
   if (process.platform !== 'win32') return process.env.PATH || '';
   try {
-    const result = await execFileAsync('reg.exe', ['QUERY', 'HKCU\\Environment', '/v', 'Path'], { windowsHide: true });
+    const result = await execFileAsync(windowsSystemExecutable('reg.exe'), ['QUERY', 'HKCU\\Environment', '/v', 'Path'], { windowsHide: true });
     const line = String(result.stdout || '').split(/\r?\n/).find((item) => /REG_(EXPAND_)?SZ\s+/i.test(item));
     return line ? line.replace(/^.*?REG_(?:EXPAND_)?SZ\s+/i, '').trim() : '';
   } catch {
-    return '';
+    return null;
   }
 }
 
@@ -160,10 +170,11 @@ async function ensureUserPath(directory, options = {}) {
   }
 
   const userPath = await readUserPath();
+  if (userPath === null) throw new Error('无法读取现有用户 PATH，已停止写入，避免覆盖你的环境变量。');
   const entries = userPath.split(';').map((entry) => entry.trim()).filter(Boolean);
   if (!entries.some((entry) => entry.replace(/[\\/]$/, '').toLowerCase() === normalized)) entries.push(directory);
   await runProcess({
-    executable: 'reg.exe',
+    executable: windowsSystemExecutable('reg.exe'),
     args: ['ADD', 'HKCU\\Environment', '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', entries.join(';'), '/f'],
     onOutput: options.onOutput,
   });
@@ -213,13 +224,14 @@ async function executeInstall(toolId, options = {}) {
     if (options.installPackage === false) return { downloaded: true, artifact, manifest: resolved };
     if ((options.platform || process.platform) !== 'win32') throw new Error('CC Switch MSI installation is only implemented for Windows.');
     const installed = await runProcess({
-      executable: 'msiexec.exe',
+      executable: windowsSystemExecutable('msiexec.exe'),
       args: ['/i', artifact.path, '/passive', '/norestart'],
       successCodes: [0, 1641, 3010],
       onOutput: options.onOutput,
     });
     const verification = await verifyInstalled(toolId, { ...options, environment: undefined });
-    return { ...installed, rebootRequired: [1641, 3010].includes(installed.code), artifact, manifest: resolved, verification };
+    const artifactCleaned = cleanupArtifact(artifact);
+    return { ...installed, rebootRequired: [1641, 3010].includes(installed.code), artifact: { ...artifact, cleaned: artifactCleaned }, manifest: resolved, verification };
   }
   if (toolId === 'codex') {
     const resolved = await resolveInstallManifest(toolId, {
@@ -249,7 +261,8 @@ async function executeInstall(toolId, options = {}) {
       addToPath: options.addToPath,
     });
     const verification = await verifyInstalled(toolId, { ...options, environment: undefined, verificationPath: installedBinary.targetPath });
-    return { installed: true, ...installedBinary, artifact, manifest: resolved, verification };
+    const artifactCleaned = cleanupArtifact(artifact);
+    return { installed: true, ...installedBinary, artifact: { ...artifact, cleaned: artifactCleaned }, manifest: resolved, verification };
   }
   if (manifest.kind === 'download' || manifest.kind === 'release-binary') throw new Error(`${toolId} installer source is not configured yet`);
   if (options.dryRun !== false) return { dryRun: true, manifest };
@@ -269,5 +282,4 @@ module.exports = {
   ensureUserPath,
   installBinaryArtifact,
 };
-
 

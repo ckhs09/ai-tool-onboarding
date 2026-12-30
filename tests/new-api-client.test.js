@@ -91,3 +91,11 @@ test('keeps a nested /api/v1 prefix from becoming /api/v1/v1', () => {
   assert.equal(client.getModelsUrl(), 'https://relay.example.com/api/v1/models');
 });
 
+
+test('rejects public HTTP stations to protect API keys', () => {
+  assert.throws(() => new NewApiClient({ baseUrl: 'http://relay.example.com', apiKey: 'sk-demo-key' }), /生产环境必须使用 HTTPS/);
+});
+
+test('allows HTTP only for localhost development mocks', () => {
+  assert.doesNotThrow(() => new NewApiClient({ baseUrl: 'http://127.0.0.1:3000', apiKey: 'sk-demo-key' }));
+});
