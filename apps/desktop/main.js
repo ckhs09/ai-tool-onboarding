@@ -98,6 +98,7 @@ ipcMain.handle('app:get-config', () => {
   return {
     brand: config.brand,
     provider: { type: config.provider.type, baseUrl: config.provider.baseUrl, modelsPath: config.provider.modelsPath, defaultModels: config.provider.defaultModels },
+    onboarding: config.onboarding,
     features: config.features,
     platform: { name: process.platform, arch: process.arch, supported: process.platform === 'win32' && process.arch === 'x64' },
   };
@@ -216,6 +217,16 @@ ipcMain.handle('app:open-provider-website', async () => {
   if (!url) return false;
   await shell.openExternal(url);
   return true;
+});
+
+ipcMain.handle('app:open-provider-page', async (_event, page) => {
+  const config = getSiteConfig();
+  const allowedPages = new Set(['registerUrl', 'loginUrl', 'keysUrl', 'tutorialUrl']);
+  if (!allowedPages.has(page)) throw new Error('站点引导页面无效。');
+  const url = config.onboarding?.[page];
+  if (!url) throw new Error('站点还没有配置这个引导页面，请联系站长。');
+  await shell.openExternal(url);
+  return { opened: true, page };
 });
 
 ipcMain.handle('app:open-support', async () => {

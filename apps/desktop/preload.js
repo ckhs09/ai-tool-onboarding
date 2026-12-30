@@ -28,5 +28,6 @@ contextBridge.exposeInMainWorld('onboarding', {
     return () => ipcRenderer.removeListener('installer:output', handler);
   },
   openProviderWebsite: () => ipcRenderer.invoke('app:open-provider-website'),
+  openProviderPage: (page) => ipcRenderer.invoke('app:open-provider-page', page),
   openSupport: () => ipcRenderer.invoke('app:open-support'),
 });

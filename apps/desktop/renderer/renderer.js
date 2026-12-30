@@ -130,7 +130,7 @@ function renderImportActions() {
   container.replaceChildren();
   const notice = document.createElement('p');
   notice.className = 'import-note';
-  notice.textContent = 'CC Switch 一次只处理一个导入请求。API Key 会交给本机 CC Switch 处理，请使用可撤销的 Key。';
+  notice.textContent = 'CC Switch 一次只处理一个导入请求。接入密钥只交给本机 CC Switch 处理，请使用可撤销的密钥。';
   container.appendChild(notice);
 
   for (const tool of selectedTools) {
@@ -200,6 +200,25 @@ async function runHealthCheck() {
   }
 }
 
+async function openProviderPage(page, statusElement, message) {
+  try {
+    await window.onboarding.openProviderPage(page);
+    statusElement.textContent = message;
+    statusElement.className = 'status-line success';
+  } catch (error) {
+    statusElement.textContent = error.message || '无法打开中转站页面。';
+    statusElement.className = 'status-line error';
+  }
+}
+
+function explainCredentialError(error) {
+  const raw = error?.message || '验证失败，请重试。';
+  if (/401|403|unauthorized|forbidden|invalid|密钥|api key/i.test(raw)) {
+    return '这个接入密钥无法使用。请回到中转站的“密钥 / API Keys”页面重新创建并复制；不要粘贴登录密码。';
+  }
+  return raw;
+}
+
 async function boot() {
   siteConfig = await window.onboarding.getConfig();
   const config = siteConfig;
@@ -214,9 +233,12 @@ async function boot() {
     startButton.parentElement.appendChild(note);
   }
   document.getElementById('support-button').addEventListener('click', () => window.onboarding.openSupport());
-  document.getElementById('open-provider-button').addEventListener('click', () => window.onboarding.openProviderWebsite());
   if (config.features.codex === false) document.querySelector('input[value="codex"]')?.closest('.tool-option')?.remove();
   if (config.features.claudeCode === false) document.querySelector('input[value="claude-code"]')?.closest('.tool-option')?.remove();
+  if (config.features.manualApiKeyFallback === false) {
+    const hint = document.querySelector('.key-panel .field-hint');
+    if (hint) hint.textContent = '请联系站长开通站点绑定';
+  }
 
   window.onboarding.onInstallerStatus(updatePlanStatus);
   window.onboarding.onInstallerProgress((progress) => {
@@ -225,6 +247,10 @@ async function boot() {
   });
 
   document.getElementById('start-button').addEventListener('click', () => showStep('tools'));
+  document.getElementById('back-to-welcome').addEventListener('click', () => showStep('welcome'));
+  document.getElementById('back-to-tools').addEventListener('click', () => showStep('tools'));
+  document.getElementById('back-to-connection').addEventListener('click', () => showStep('connection'));
+  document.getElementById('back-to-checking').addEventListener('click', () => showStep('checking'));
   document.getElementById('continue-button').addEventListener('click', () => {
     selectedTools = [...document.querySelectorAll('.tool-option input:checked')].map((input) => input.value);
     if (selectedTools.length === 0) {
@@ -233,20 +259,28 @@ async function boot() {
     }
     showStep('connection');
   });
+
+  const connectionStatus = document.getElementById('connection-status');
+  document.getElementById('register-button').addEventListener('click', () => openProviderPage('registerUrl', connectionStatus, '注册页面已打开。注册完成后，请进入“密钥 / API Keys”页面创建接入密钥。'));
+  document.getElementById('keys-button').addEventListener('click', () => openProviderPage('keysUrl', connectionStatus, '密钥页面已打开。如果还没登录，先登录；然后创建一条新的接入密钥。'));
+  document.getElementById('login-button').addEventListener('click', () => openProviderPage('loginUrl', connectionStatus, '登录页面已打开。登录后请进入“密钥 / API Keys”页面创建接入密钥。'));
+  document.getElementById('tutorial-button').addEventListener('click', () => openProviderPage('tutorialUrl', connectionStatus, '图文教程已打开。看完后回到这里粘贴接入密钥。'));
+
   document.getElementById('connect-button').addEventListener('click', async () => {
     const input = document.getElementById('api-key');
     const status = document.getElementById('connection-status');
     apiKey = input.value.trim();
     if (!apiKey) {
-      status.textContent = '请输入 API Key。';
+      status.textContent = '还没有粘贴接入密钥。先在上面的中转站页面创建一条，再粘贴到这里。';
       status.className = 'status-line error';
+      input.focus();
       return;
     }
-    status.textContent = '正在验证中转站配置…';
+    status.textContent = '正在验证接入密钥，请稍候…';
     status.className = 'status-line';
     try {
       connectionResult = await window.onboarding.validateApiKey(apiKey);
-      status.textContent = `连接成功，可用模型 ${connectionResult.modelCount} 个。`;
+      status.textContent = `验证成功，当前账号可以使用 ${connectionResult.modelCount} 个模型。`;
       status.className = 'status-line success';
       showStep('checking');
       document.getElementById('environment').textContent = '正在检查，请稍候…';
@@ -254,7 +288,7 @@ async function boot() {
       selectedModels = {};
       renderModelSelection();
     } catch (error) {
-      status.textContent = error.message || '验证失败，请检查 API Key。';
+      status.textContent = explainCredentialError(error);
       status.className = 'status-line error';
     }
   });
@@ -325,7 +359,7 @@ async function boot() {
     status.className = 'status-line';
     try {
       await window.onboarding.openCcswitch();
-      status.textContent = 'CC Switch 已打开，请在其中确认导入或检查当前配置。';
+      status.textContent = 'CC Switch 已打开。请在其中检查配置或继续确认导入。';
       status.className = 'status-line success';
     } catch (error) {
       status.textContent = error.message || '无法打开 CC Switch。';
@@ -340,6 +374,7 @@ async function boot() {
     document.getElementById('health-status').textContent = '';
     apiKey = '';
     connectionResult = null;
+    selectedTools = [];
     selectedModels = {};
     importStates = new Map();
     cancellationRequested = false;

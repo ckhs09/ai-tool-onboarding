@@ -14,6 +14,12 @@
       "claude": ""
     }
   },
+  "onboarding": {
+    "registerUrl": "https://example.com/sign-up",
+    "loginUrl": "https://example.com/sign-in",
+    "keysUrl": "https://example.com/keys",
+    "tutorialUrl": "https://example.com/tutorial/connect/"
+  },
   "features": {
     "ccswitch": true,
     "codex": true,

@@ -10,6 +10,17 @@ function isExampleSite(config) {
   return !baseUrl || baseUrl.includes('example.com');
 }
 
+function resolveSitePage(baseUrl, configuredUrl, fallbackPath) {
+  const raw = String(configuredUrl || '').trim();
+  try {
+    const url = new URL(raw || fallbackPath, baseUrl);
+    if (!['http:', 'https:'].includes(url.protocol)) throw new Error('unsupported protocol');
+    return url.toString();
+  } catch {
+    throw new Error(`站点引导地址无效：${raw || fallbackPath}`);
+  }
+}
+
 function loadSiteConfig(projectRoot, options = {}) {
   const userConfigPath = options.userConfigPath || process.env.AI_TOOL_ONBOARDING_SITE_CONFIG;
   const candidates = [
@@ -52,15 +63,20 @@ function loadSiteConfig(projectRoot, options = {}) {
       modelsPath: config.provider.modelsPath || '/v1/models',
       defaultModels: config.provider.defaultModels || {},
     },
+    onboarding: {
+      registerUrl: resolveSitePage(config.provider.baseUrl, config.onboarding?.registerUrl, '/sign-up'),
+      loginUrl: resolveSitePage(config.provider.baseUrl, config.onboarding?.loginUrl, '/sign-in'),
+      keysUrl: resolveSitePage(config.provider.baseUrl, config.onboarding?.keysUrl, '/keys'),
+      tutorialUrl: resolveSitePage(config.provider.baseUrl, config.onboarding?.tutorialUrl, '/tutorial/connect/'),
+    },
     features: {
       ccswitch: config.features?.ccswitch !== false,
       codex: config.features?.codex !== false,
       claudeCode: config.features?.claudeCode !== false,
-      manualApiKeyFallback: config.features?.manualApiKeyFallback === true,
+      manualApiKeyFallback: config.features?.manualApiKeyFallback !== false,
     },
     downloads: config.downloads || {},
   };
 }
 
-module.exports = { loadSiteConfig, isExampleSite };
-
+module.exports = { loadSiteConfig, isExampleSite, resolveSitePage };

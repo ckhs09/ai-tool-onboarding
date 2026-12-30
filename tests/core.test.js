@@ -10,6 +10,14 @@ test('loads the example site configuration', () => {
   assert.equal(config.provider.type, 'new-api');
   assert.equal(config.features.ccswitch, true);
   assert.deepEqual(config.provider.defaultModels, { codex: '', claude: '' });
+  assert.equal(config.onboarding.registerUrl, 'https://api.chatnest.top/sign-up');
+  assert.equal(config.onboarding.keysUrl, 'https://api.chatnest.top/keys');
+});
+
+test('derives novice onboarding pages from a provider base URL', () => {
+  const config = loadSiteConfig(root, { userConfigPath: path.join(root, 'config', 'site.example.json') });
+  assert.equal(config.onboarding.loginUrl, 'https://example.com/sign-in');
+  assert.equal(config.onboarding.tutorialUrl, 'https://example.com/tutorial/connect/');
 });
 
 test('builds a novice-friendly installation plan', () => {

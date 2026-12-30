@@ -20,58 +20,70 @@
       <section class="card hero" data-step="welcome">
         <div class="hero-mark">✦</div>
         <div>
-          <p class="eyebrow">从零开始</p>
-          <h2>几步完成 AI 工具安装和配置</h2>
-          <p class="muted">不需要先安装 Node.js、Git 或 CC Switch。我们会按顺序准备 CC Switch、你选择的 AI 工具，并把中转站配置交给 CC Switch 管理。</p>
-          <button id="start-button" class="primary" type="button">开始</button>
+          <p class="eyebrow">第一次使用也没关系</p>
+          <h2>从注册到能用，按按钮一步一步来</h2>
+          <p class="muted">你不需要先安装 Node.js、Git、Codex、Claude Code 或 CC Switch。我们先帮你选择工具，再带你去中转站注册、登录并创建接入密钥，最后交给 CC Switch 完成配置。</p>
+          <button id="start-button" class="primary" type="button">开始设置</button>
         </div>
       </section>
 
       <section class="card hidden" data-step="tools">
-        <div class="step-title"><span class="step-number">1</span><div><p class="eyebrow">选择工具</p><h2>你想使用什么？</h2></div></div>
-        <p class="muted">CC Switch 会作为本地管理工具安装好。今天先帮你接入所选工具，以后你仍然可以自己打开 CC Switch 添加其他供应商。</p>
+        <div class="step-title"><span class="step-number">1</span><div><p class="eyebrow">先选你要用的工具</p><h2>你想使用什么？</h2></div></div>
+        <p class="muted">不确定就先选一个。以后仍然可以打开 CC Switch，自由添加其他 AI 工具和其他中转站。</p>
         <div class="tool-grid">
           <label class="tool-option"><input type="checkbox" value="codex" /><span><strong>Codex</strong><small>AI 编程助手</small></span></label>
           <label class="tool-option"><input type="checkbox" value="claude-code" /><span><strong>Claude Code</strong><small>终端 AI 编程助手</small></span></label>
         </div>
-        <div class="actions"><button id="continue-button" class="primary" type="button">继续</button></div>
+        <div class="actions"><button id="back-to-welcome" class="secondary" type="button">返回</button><button id="continue-button" class="primary" type="button">下一步</button></div>
       </section>
 
       <section class="card hidden" data-step="connection">
-        <div class="step-title"><span class="step-number">2</span><div><p class="eyebrow">连接中转站</p><h2>输入你的 New API Key</h2></div></div>
-        <p class="muted">API Key 只在本次运行中保留，用来验证中转站和唤起 CC Switch 导入。不会写入项目文件或日志。</p>
-        <div class="field-heading"><label class="field-label" for="api-key">API Key</label><button id="open-provider-button" class="link-button" type="button">打开中转站</button></div>
-        <input id="api-key" class="text-input" type="password" autocomplete="off" placeholder="sk-..." />
-        <div id="connection-status" class="status-line"></div>
-        <div class="actions"><button id="connect-button" class="primary" type="button">验证并继续</button></div>
+        <div class="step-title"><span class="step-number">2</span><div><p class="eyebrow">先准备使用资格</p><h2>没有接入密钥也没关系</h2></div></div>
+        <p class="muted">接入密钥不是登录密码。你可以在中转站网页注册或登录，然后在“密钥 / API Keys”页面创建它。我们不会替你保存密码，也不会把密钥写进项目文件。</p>
+        <div class="auth-grid">
+          <button id="register-button" class="auth-choice" type="button"><strong>我还没有账号</strong><small>打开注册页面</small></button>
+          <button id="keys-button" class="auth-choice" type="button"><strong>我有账号，但没有密钥</strong><small>登录后打开密钥页面</small></button>
+          <button id="login-button" class="auth-choice" type="button"><strong>我想先登录</strong><small>打开登录页面</small></button>
+        </div>
+        <div class="guide-box">
+          <strong>照着做就行</strong>
+          <ol><li>点击上面的按钮，在浏览器完成注册或登录。</li><li>进入“密钥 / API Keys”，创建一条新的接入密钥并复制。</li><li>回到这里，把密钥粘贴到下面。不要粘贴登录密码。</li></ol>
+          <button id="tutorial-button" class="link-button" type="button">看图文教程</button>
+        </div>
+        <div class="key-panel">
+          <div class="field-heading"><label class="field-label" for="api-key">最后一步：粘贴接入密钥</label><span class="field-hint">通常以 sk- 开头</span></div>
+          <input id="api-key" class="text-input" type="password" autocomplete="off" placeholder="把刚复制的密钥粘贴到这里" />
+          <div id="connection-status" class="status-line"></div>
+          <div class="actions"><button id="back-to-tools" class="secondary" type="button">返回</button><button id="connect-button" class="primary" type="button">验证密钥并继续</button></div>
+        </div>
       </section>
 
       <section class="card hidden" data-step="checking">
-        <div class="step-title"><span class="step-number">3</span><div><p class="eyebrow">检查电脑</p><h2>正在查看运行环境</h2></div></div>
+        <div class="step-title"><span class="step-number">3</span><div><p class="eyebrow">不用懂技术</p><h2>正在检查你的电脑</h2></div></div>
+        <p class="muted">这里会自动查看 CC Switch 和所选工具是否已经安装。已经有的会跳过，没有的才会准备。</p>
         <div id="environment" class="environment"></div><div id="model-selection" class="model-selection"></div>
-        <div class="actions"><button id="next-to-plan" class="primary" type="button">继续安装</button></div>
+        <div class="actions"><button id="back-to-connection" class="secondary" type="button">返回</button><button id="next-to-plan" class="primary" type="button">继续安装</button></div>
       </section>
 
       <section class="card hidden" data-step="plan">
-        <div class="step-title"><span class="step-number">4</span><div><p class="eyebrow">安装和配置</p><h2>接下来会发生什么</h2></div></div>
+        <div class="step-title"><span class="step-number">4</span><div><p class="eyebrow">自动准备电脑</p><h2>接下来会发生什么</h2></div></div>
         <div id="plan" class="plan"></div>
-        <div class="notice">安装器只执行项目内声明的任务，不接受服务器下发任意命令。检测到已经安装的组件会自动跳过。</div>
+        <div class="notice">我们只执行项目内声明的安装任务，不接受中转站下发的命令。安装过程中不要关闭窗口；已经安装好的组件会自动跳过。</div>
         <div id="installation-status" class="status-line"></div>
-        <div class="actions"><button id="install-button" class="primary" type="button">开始安装</button><button id="cancel-install-button" class="secondary" type="button" disabled>取消安装</button></div>
+        <div class="actions"><button id="back-to-checking" class="secondary" type="button">返回</button><button id="install-button" class="primary" type="button">开始安装</button><button id="cancel-install-button" class="secondary" type="button" disabled>取消安装</button></div>
       </section>
 
       <section class="card hidden" data-step="done">
         <div class="success-mark">✓</div>
-        <p class="eyebrow">最后一步</p>
-        <h2>把配置交给 CC Switch</h2>
-        <p class="muted">点击一个工具的导入按钮后，CC Switch 可能会弹出确认窗口。请确认完成后再导入下一个工具，之后你也能在 CC Switch 里自由管理其他中转站。</p>
+        <p class="eyebrow">快完成了</p>
+        <h2>在 CC Switch 里确认导入</h2>
+        <p class="muted">点击下面的工具按钮，CC Switch 会打开确认页面。请在 CC Switch 里点确认；确认后再处理下一个工具。CC Switch 仍然属于你，以后可以自己添加其他供应商。</p>
         <div id="import-actions" class="import-actions"></div>
         <div id="import-status" class="status-line"></div>
-        <div class="actions"><button id="open-ccswitch-button" class="secondary" type="button">打开 CC Switch</button><button id="health-button" class="secondary" type="button">检查是否可用</button><button id="restart-button" class="secondary" type="button">重新开始</button></div>
+        <div class="actions"><button id="open-ccswitch-button" class="secondary" type="button">打开 CC Switch</button><button id="health-button" class="secondary" type="button">检查是否可用</button><button id="restart-button" class="link-button" type="button">重新开始</button></div>
         <div id="health-status" class="status-line"></div>
       </section>
-
-      <footer>开源项目 · 默认支持 New API · 用户完成后可以继续自由使用 CC Switch</footer>
+      <footer>密钥只在本次助手运行中使用。请不要把密钥发给任何人；如果泄露，请立即在中转站撤销并重新创建。</footer>
     </main>
     <script src="./renderer.js"></script>
   </body>

@@ -7,14 +7,14 @@
 让一个几乎没有技术经验、电脑上也没有预装 AI 工具的用户，通过以下流程完成使用准备：
 
 ```text
-下载接入助手 → 选择 Codex/Claude Code → 输入 New API Key → 自动检查并安装 CC Switch/工具 → 一键唤起 CC Switch 导入 → 检查可用性
+下载接入助手 → 选择 Codex/Claude Code → 在站点注册/登录并创建接入密钥 → 粘贴密钥验证 → 自动检查并安装 CC Switch/工具 → 唤起 CC Switch 导入 → 检查可用性
 ```
 
 项目不会把用户锁定在某一个中转站。New API 是第一方适配器和默认示例；CC Switch 会被自动安装并配置为用户可以继续自由使用的本地工具。
 
 ## 当前状态
 
-项目处于 **Windows 优先 MVP 技术验证阶段**。桌面流程、环境检测、CC Switch MSI 下载与 SHA-256 校验、Codex/Claude Code 安装任务、New API → CC Switch 深链接、安装后检测和连通性检查已经建立；New API 路径前缀兼容和 CC Switch 本地打开入口也已加入；2026-12-30 已真实下载并校验 CC Switch Windows MSI。真正发布前仍需要在干净 Windows 环境完成一轮安装和导入验收。
+项目处于 **Windows 优先 MVP 技术验证阶段**。桌面流程、环境检测、CC Switch MSI 下载与 SHA-256 校验、Codex/Claude Code 安装任务、New API → CC Switch 深链接、安装后检测和连通性检查已经建立。当前最重要的产品修复是：不再把“输入 API Key”当成新手第一步，而是在程序内提供注册、登录、密钥页面和图文教程入口；由于目标站点没有向本项目公开浏览器绑定/自动发 Key 接口，用户仍需在站点创建密钥后粘贴到助手。
 
 ## MVP 范围
 
@@ -38,7 +38,7 @@
 
 ## 站点定制
 
-站长 Fork 后复制 `config/site.example.json` 为 `config/site.local.json`，替换品牌、帮助地址和 New API `provider.baseUrl`。如果你的 New API Fork 把模型接口放在不同路径，可按实际接口修改 `provider.modelsPath`（默认 `/v1/models`）。`config/site.local.json` 已被 Git 忽略，不能把真实 Key 放进去；用户的 Key 只在桌面助手运行期间输入。
+站长 Fork 后复制 `config/site.example.json` 为 `config/site.local.json`，替换品牌、帮助地址、New API `provider.baseUrl` 和 `onboarding` 下的注册/登录/密钥/教程地址。如果你的 New API Fork 把模型接口放在不同路径，可按实际接口修改 `provider.modelsPath`（默认 `/v1/models`）。`config/site.local.json` 已被 Git 忽略，不能把真实 Key 放进去；用户的 Key 只在桌面助手运行期间输入。
 
 ```powershell
 Copy-Item config/site.example.json config/site.local.json
@@ -64,6 +64,7 @@ npm run pack:win
 - [项目章程](docs/00-project-charter.md)
 - [产品需求文档](docs/01-product-requirements.md)
 - [用户流程](docs/02-user-flow.md)
+- [ChatNest 认证能力审计](docs/17-chatnest-auth-audit.md)
 - [MVP 范围与验收](docs/03-mvp-scope.md)
 - [系统架构](docs/04-architecture.md)
 - [技术设计](docs/05-technical-design.md)
