@@ -75,6 +75,7 @@ npm run pack:win
 - [开发计划](docs/11-development-plan.md)
 - [技术验证记录](docs/13-technical-validation.md)
 - [Windows 端到端冒烟测试](docs/14-windows-smoke-test.md)
+- [Windows MVP 最终验收记录](docs/16-windows-mvp-final-validation.md)
 - [持续集成说明](docs/15-ci.md)
 - [贡献指南](docs/12-contributing.md)
 - [安全政策](SECURITY.md)
