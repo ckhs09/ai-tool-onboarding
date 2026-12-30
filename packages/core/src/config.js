@@ -1,14 +1,33 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-function loadSiteConfig(projectRoot) {
-  const localPath = path.join(projectRoot, 'config', 'site.local.json');
-  const examplePath = path.join(projectRoot, 'config', 'site.example.json');
-  const selectedPath = fs.existsSync(localPath) ? localPath : examplePath;
-  const config = JSON.parse(fs.readFileSync(selectedPath, 'utf8'));
+function readJson(filePath) {
+  return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+}
+
+function isExampleSite(config) {
+  const baseUrl = String(config?.provider?.baseUrl || '').trim().toLowerCase();
+  return !baseUrl || baseUrl.includes('example.com');
+}
+
+function loadSiteConfig(projectRoot, options = {}) {
+  const userConfigPath = options.userConfigPath || process.env.AI_TOOL_ONBOARDING_SITE_CONFIG;
+  const candidates = [
+    userConfigPath,
+    process.resourcesPath ? path.join(process.resourcesPath, 'site.json') : null,
+    process.resourcesPath ? path.join(process.resourcesPath, 'site.local.json') : null,
+    path.join(projectRoot, 'config', 'site.local.json'),
+    path.join(projectRoot, 'config', 'site.example.json'),
+  ].filter(Boolean);
+  const selectedPath = candidates.find((candidate) => fs.existsSync(candidate));
+  if (!selectedPath) throw new Error('未找到站点配置。请提供 site.json 或 config/site.local.json。');
+  const config = readJson(selectedPath);
 
   if (!config?.provider?.baseUrl) {
     throw new Error(`Missing provider.baseUrl in ${selectedPath}`);
+  }
+  if (options.requireRealSite && isExampleSite(config)) {
+    throw new Error('当前发布包还没有配置真实中转站地址，请联系站长。');
   }
 
   return {
@@ -35,7 +54,5 @@ function loadSiteConfig(projectRoot) {
   };
 }
 
-module.exports = { loadSiteConfig };
-
-
+module.exports = { loadSiteConfig, isExampleSite };
 

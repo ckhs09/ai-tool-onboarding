@@ -7,12 +7,15 @@ function normalizePath(value) {
   return `/${path.replace(/^\/+/, '')}`;
 }
 
+function isLocalhost(hostname) {
+  const host = String(hostname || '').toLowerCase();
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.endsWith('.localhost');
+}
+
 function resolveModelsUrl(baseUrl, modelsPath = DEFAULT_MODELS_PATH) {
   const base = new URL(baseUrl);
   const configuredPath = normalizePath(modelsPath);
   const basePath = base.pathname.replace(/\/+$/, '');
-  // A common New API configuration uses https://station.example/v1 as its base.
-  // Avoid producing the invalid /v1/v1/models URL in that case.
   const pathname = basePath && basePath !== '/' && configuredPath.startsWith(`${basePath}/`)
     ? configuredPath
     : basePath.endsWith('/v1') && configuredPath.startsWith('/v1/')
@@ -27,7 +30,7 @@ function resolveModelsUrl(baseUrl, modelsPath = DEFAULT_MODELS_PATH) {
 }
 
 class NewApiClient {
-  constructor({ baseUrl, apiKey, modelsPath = DEFAULT_MODELS_PATH, fetchImpl = globalThis.fetch, timeoutMs = 15_000 }) {
+  constructor({ baseUrl, apiKey, modelsPath = DEFAULT_MODELS_PATH, fetchImpl = globalThis.fetch, timeoutMs = 15_000, allowInsecureLocalhost = true }) {
     let parsed;
     try {
       parsed = new URL(baseUrl);
@@ -36,6 +39,9 @@ class NewApiClient {
     }
     if (!['http:', 'https:'].includes(parsed.protocol)) {
       throw new Error('中转站地址必须使用 HTTP 或 HTTPS。');
+    }
+    if (parsed.protocol === 'http:' && (!allowInsecureLocalhost || !isLocalhost(parsed.hostname))) {
+      throw new Error('生产环境必须使用 HTTPS；HTTP 只允许用于本机 localhost 调试。');
     }
     if (parsed.username || parsed.password) {
       throw new Error('中转站地址不能包含账号或密码。');
@@ -81,7 +87,7 @@ class NewApiClient {
         throw new Error(message);
       }
       const models = Array.isArray(body?.data)
-        ? body.data.map((item) => typeof item === 'string' ? item : item?.id).filter(Boolean)
+        ? body.data.map((item) => typeof item === 'string' ? item : item?.id).filter((id) => typeof id === 'string' && id.trim())
         : [];
       if (models.length === 0) throw new Error('中转站连接成功，但没有返回可用模型。');
       return { ok: true, models, raw: body };
@@ -96,6 +102,5 @@ class NewApiClient {
   }
 }
 
-module.exports = { NewApiClient, DEFAULT_MODELS_PATH, normalizePath, resolveModelsUrl };
-
+module.exports = { NewApiClient, DEFAULT_MODELS_PATH, normalizePath, resolveModelsUrl, isLocalhost };
 

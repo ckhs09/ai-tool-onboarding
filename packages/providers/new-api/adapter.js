@@ -2,7 +2,7 @@ const { buildNewApiLinks } = require('./ccswitch-link');
 const { NewApiClient } = require('./client');
 
 class NewApiAdapter {
-  constructor({ baseUrl, providerName = 'New API', homepage = null, defaultModels = {}, modelsPath = '/v1/models', fetchImpl = globalThis.fetch, timeoutMs = 15_000 }) {
+  constructor({ baseUrl, providerName = 'New API', homepage = null, defaultModels = {}, modelsPath = '/v1/models', fetchImpl = globalThis.fetch, timeoutMs = 15_000, allowInsecureLocalhost = true }) {
     this.baseUrl = baseUrl.replace(/\/$/, '');
     this.providerName = providerName;
     this.homepage = homepage;
@@ -10,6 +10,7 @@ class NewApiAdapter {
     this.modelsPath = modelsPath;
     this.fetch = fetchImpl;
     this.timeoutMs = timeoutMs;
+    this.allowInsecureLocalhost = allowInsecureLocalhost;
   }
 
   describe() {
@@ -23,7 +24,14 @@ class NewApiAdapter {
   }
 
   async validateApiKey(apiKey) {
-    const client = new NewApiClient({ baseUrl: this.baseUrl, apiKey, modelsPath: this.modelsPath, fetchImpl: this.fetch, timeoutMs: this.timeoutMs });
+    const client = new NewApiClient({
+      baseUrl: this.baseUrl,
+      apiKey,
+      modelsPath: this.modelsPath,
+      fetchImpl: this.fetch,
+      timeoutMs: this.timeoutMs,
+      allowInsecureLocalhost: this.allowInsecureLocalhost,
+    });
     return client.validateApiKey();
   }
 
@@ -58,4 +66,3 @@ class NewApiAdapter {
 }
 
 module.exports = { NewApiAdapter };
-

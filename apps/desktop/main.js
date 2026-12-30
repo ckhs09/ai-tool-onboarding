@@ -13,8 +13,13 @@ const { NewApiAdapter } = require('../../packages/providers/new-api/adapter');
 let mainWindow;
 const projectRoot = path.resolve(__dirname, '../..');
 
+function getSiteConfig() {
+  const userConfigPath = path.join(app.getPath('userData'), 'site.json');
+  return loadSiteConfig(projectRoot, { userConfigPath, requireRealSite: app.isPackaged });
+}
+
 function getAdapter() {
-  const config = loadSiteConfig(projectRoot);
+  const config = getSiteConfig();
   return {
     config,
     adapter: new NewApiAdapter({
@@ -23,6 +28,7 @@ function getAdapter() {
       homepage: config.brand.website,
       defaultModels: config.provider.defaultModels,
       modelsPath: config.provider.modelsPath,
+      allowInsecureLocalhost: !app.isPackaged,
     }),
   };
 }
@@ -44,7 +50,7 @@ function createWindow() {
 }
 
 ipcMain.handle('app:get-config', () => {
-  const config = loadSiteConfig(projectRoot);
+  const config = getSiteConfig();
   return {
     brand: config.brand,
     provider: { type: config.provider.type, baseUrl: config.provider.baseUrl, modelsPath: config.provider.modelsPath },
@@ -55,7 +61,7 @@ ipcMain.handle('app:get-config', () => {
 ipcMain.handle('app:detect-environment', async () => detectEnvironment());
 
 ipcMain.handle('app:build-plan', (_event, selectedTools) => {
-  const config = loadSiteConfig(projectRoot);
+  const config = getSiteConfig();
   return buildPlan({ selectedTools, features: config.features });
 });
 
@@ -72,7 +78,7 @@ ipcMain.handle('app:build-import-links', (_event, { apiKey, availableModels = []
 });
 
 ipcMain.handle('app:execute-install-plan', async (event, { selectedTools = [] }) => {
-  const config = loadSiteConfig(projectRoot);
+  const config = getSiteConfig();
   const destinationDir = path.join(app.getPath('temp'), 'ai-tool-onboarding');
   const outcome = await executeInstallSequence({
     selectedTools,
@@ -88,23 +94,22 @@ ipcMain.handle('app:execute-install-plan', async (event, { selectedTools = [] })
 ipcMain.handle('app:open-ccswitch', async () => {
   const environment = await detectEnvironment();
   const detection = environment.tools?.ccswitch;
-  if (!detection?.found || !detection.path) {
-    throw new Error('还没有检测到 CC Switch，请先完成安装。');
-  }
+  if (!detection?.found || !detection.path) throw new Error('还没有检测到 CC Switch，请先完成安装。');
   const error = await shell.openPath(detection.path);
   if (error) throw new Error(`无法打开 CC Switch：${error}`);
   return { opened: true, path: detection.path };
 });
+
 ipcMain.handle('app:open-ccswitch-import', async (_event, { appId, apiKey, availableModels = [] }) => {
   const links = getAdapter().adapter.buildCcswitchLinks({ apiKey, availableModels });
   const link = links[appId];
   if (!link) throw new Error(`没有可用于 ${appId} 的模型配置，请先在中转站启用对应模型。`);
   await shell.openExternal(link);
-  return { opened: true, appId };
+  return { opened: true, appId, requiresUserConfirmation: true };
 });
 
 ipcMain.handle('app:health-check', async (_event, { apiKey, selectedTools = [] }) => {
-  const config = loadSiteConfig(projectRoot);
+  const config = getSiteConfig();
   const { adapter } = getAdapter();
   const provider = await adapter.validateApiKey(apiKey);
   const environment = await detectEnvironment();
@@ -116,13 +121,15 @@ ipcMain.handle('app:health-check', async (_event, { apiKey, selectedTools = [] }
   for (const toolId of [...new Set(requiredTools)]) tools[toolId] = await verifyTool(toolId, environment);
   return {
     ok: provider.ok && Object.values(tools).every((item) => item.ok),
+    configurationVerified: false,
+    requiresCcswitchConfirmation: config.features.ccswitch !== false,
     provider: { ok: provider.ok, modelCount: provider.models.length },
     tools,
   };
 });
 
 ipcMain.handle('app:open-provider-website', async () => {
-  const config = loadSiteConfig(projectRoot);
+  const config = getSiteConfig();
   const url = config.brand.website || config.provider.baseUrl;
   if (!url) return false;
   await shell.openExternal(url);
@@ -130,7 +137,7 @@ ipcMain.handle('app:open-provider-website', async () => {
 });
 
 ipcMain.handle('app:open-support', async () => {
-  const config = loadSiteConfig(projectRoot);
+  const config = getSiteConfig();
   if (config.brand.support) await shell.openExternal(config.brand.support);
   return Boolean(config.brand.support);
 });
@@ -149,7 +156,3 @@ app.on('window-all-closed', () => {
 process.on('uncaughtException', (error) => {
   console.error(JSON.stringify(redactObject({ message: error.message, stack: error.stack })));
 });
-
-
-
-
