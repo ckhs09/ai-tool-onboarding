@@ -163,3 +163,30 @@ tool choices: codex, claude-code
 
 
 
+
+## 2026-12-30 本机 UI 与打包复测
+
+在当前 Windows x64 开发机使用本地 OpenAI-compatible mock 服务（只返回测试模型，不代表真实中转站请求）完成了 Electron UI 链路：
+
+```text
+欢迎页 → 选择 Codex → 输入测试 Key → /v1/models 验证
+→ 环境检测 → 安装计划 → 跳过已安装 CC Switch/Codex
+→ 完成页 → CC Switch 导入深链接调用 → 健康检查通过
+```
+
+本机检测结果：
+
+```text
+CC Switch: D:\1010\cc-switch.exe（已安装，来自自定义盘符）
+Codex: codex-cli 0.179.0-alpha.5.1（已安装）
+Claude Code: 未安装
+```
+
+补充实测：
+
+- `ccswitch://` 注册表处理程序已确认指向 `D:\1010\cc-switch.exe`；
+- 从 Electron IPC 调用 `ccswitch://v1/import?...` 返回 `opened: true`，且 CC Switch 进程仍在运行；这证明系统协议唤起链路可用，但没有修改 CC Switch 私有数据库，也没有把“收到协议”冒充成“用户已在 CC Switch 确认导入”；
+- 使用 `winget install --id Anthropic.ClaudeCode --exact` 真实尝试安装，winget 解析到版本 `2.1.356`，但下载阶段返回 `InternetOpenUrl() failed (0x80072efd)`，因此 Claude Code 没有安装成功；
+- 使用 `@electron/packager` 成功生成 Windows x64 便携目录，当前构建输出位于开发机的 `D:\Temp\ai-tool-onboarding\dist\AI-Tool-Onboarding-win32-x64`，可启动并加载 Electron UI。由于 C 盘剩余空间不足，构建输出没有复制到项目的 `outputs` 目录。
+
+这次 UI 验证使用 mock Key `sk-ui-test-123456`，没有使用真实站点凭据。真实 New API Key、真实模型请求、CC Switch 内确认导入和干净 Windows 安装仍然需要站点运营方提供可撤销测试账号并在隔离机完成。

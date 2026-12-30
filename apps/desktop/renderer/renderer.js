@@ -36,12 +36,15 @@ function updatePlanStatus(payload) {
 }
 
 function renderEnvironment(environment) {
+  const safe = environment || {};
+  const runtime = safe.runtime || {};
+  const tools = safe.tools || {};
   const rows = [
-    ['系统', `${environment.platformName} · ${environment.arch}`],
-    ['Node.js', environment.runtime.nodeCommand?.found ? `已检测到 (${environment.runtime.nodeCommand.path})` : '未检测到（安装 Codex 时会自动准备）'],
-    ['CC Switch', environment.tools.ccswitch.found ? `已检测到 (${environment.tools.ccswitch.path})` : '未检测到'],
-    ['Codex', environment.tools.codex.found ? `已检测到 (${environment.tools.codex.path})` : '未检测到'],
-    ['Claude Code', environment.tools['claude-code'].found ? `已检测到 (${environment.tools['claude-code'].path})` : '未检测到'],
+    ['系统', `${safe.platformName || '未知系统'} · ${safe.arch || '未知架构'}`],
+    ['Node.js', runtime.nodeCommand?.found ? `已检测到 (${runtime.nodeCommand.path})` : '未检测到（安装 Codex 时会自动准备）'],
+    ['CC Switch', tools.ccswitch?.found ? `已检测到 (${tools.ccswitch.path})` : '未检测到'],
+    ['Codex', tools.codex?.found ? `已检测到 (${tools.codex.path})` : '未检测到'],
+    ['Claude Code', tools['claude-code']?.found ? `已检测到 (${tools['claude-code'].path})` : '未检测到'],
   ];
   document.getElementById('environment').innerHTML = rows.map(([label, value]) => `
     <div class="env-row"><span>${label}</span><strong>${value}</strong></div>
@@ -143,6 +146,7 @@ async function boot() {
       status.textContent = `连接成功，可用模型 ${connectionResult.modelCount} 个。`;
       status.className = 'status-line success';
       showStep('checking');
+      document.getElementById('environment').innerHTML = '<div class="env-row"><span>正在检查</span><strong>请稍候…</strong></div>';
       renderEnvironment(await window.onboarding.detectEnvironment());
     } catch (error) {
       status.textContent = error.message || '验证失败，请检查 API Key。';
@@ -165,6 +169,8 @@ async function boot() {
       const results = await window.onboarding.executeInstallPlan(selectedTools);
       const failed = results.find((item) => !item.ok);
       if (failed) throw new Error(`${failed.toolId} 安装失败：${failed.error}`);
+      status.textContent = '安装和检查已完成，已安装的组件已自动跳过。';
+      status.className = 'status-line success';
       renderImportActions();
       showStep('done');
     } catch (error) {

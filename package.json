@@ -10,16 +10,16 @@
     "test": "node --test",
     "check:config": "node scripts/check-config.js",
     "check:docs": "node scripts/check-docs.js",
-    "check:syntax": "node --check apps/desktop/main.js && node --check apps/desktop/preload.js && node --check apps/desktop/renderer/renderer.js",
+    "check:syntax": "node --check apps/desktop/main.js && node --check apps/desktop/preload.js && node --check apps/desktop/renderer/renderer.js && node --check scripts/package-windows.js",
     "validate:mvp": "node scripts/validate-mvp.js",
     "validate:ccswitch-download": "node scripts/validate-ccswitch-download.js",
     "validate:ccswitch-protocol": "node scripts/validate-ccswitch-protocol.js",
     "validate:codex-release": "node scripts/validate-codex-release.js",
-    "validate:winget": "node scripts/validate-winget-manifest.js"
+    "validate:winget": "node scripts/validate-winget-manifest.js",
+    "pack:win": "node scripts/package-windows.js"
   },
   "devDependencies": {
+    "@electron/packager": "^20.3.1",
     "electron": "^40.0.0"
   }
 }
-
-

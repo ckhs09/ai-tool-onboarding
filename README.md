@@ -46,6 +46,17 @@ Copy-Item config/site.example.json config/site.local.json
 npm start
 ```
 
+
+Windows 便携打包（在 Windows x64 上执行）：
+
+```powershell
+# 默认输出到 dist/；若系统盘空间不足，可把输出改到其他盘
+$env:PACKAGER_OUT = "D:\Build\AI-Tool-Onboarding"
+npm run pack:win
+```
+
+脚本会拒绝在打包时自动带入 `config/site.local.json`，避免把站点私密配置误打进发布包。站长应在自己的受控构建环境中显式准备配置，并在发布前确认其中不含 API Key。
+
 如果国内网络需要镜像，可在 `downloads.ccswitch` 中提供受控的 `releaseApiUrl` 或 `mirrorBaseUrl`；安装器仍会对最终 MSI 做 SHA-256 校验，不接受任意命令。
 
 ## 文档入口
