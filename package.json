@@ -13,6 +13,7 @@
     "check:syntax": "node --check apps/desktop/main.js && node --check apps/desktop/preload.js && node --check apps/desktop/renderer/renderer.js",
     "validate:mvp": "node scripts/validate-mvp.js",
     "validate:ccswitch-download": "node scripts/validate-ccswitch-download.js",
+    "validate:ccswitch-protocol": "node scripts/validate-ccswitch-protocol.js",
     "validate:codex-release": "node scripts/validate-codex-release.js",
     "validate:winget": "node scripts/validate-winget-manifest.js"
   },
@@ -20,3 +21,5 @@
     "electron": "^40.0.0"
   }
 }
+
+
