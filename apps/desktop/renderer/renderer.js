@@ -8,6 +8,10 @@ let siteConfig = null;
 let importStates = new Map();
 let installationRunning = false;
 let cancellationRequested = false;
+let manualCredentialMode = false;
+let providerPageOpened = false;
+let officialImportConfirmed = false;
+let officialChecklist = new Map();
 
 function showStep(name) {
   for (const step of steps) document.querySelector(`[data-step="${step}"]`).classList.toggle('hidden', step !== name);
@@ -125,6 +129,52 @@ function appIdForTool(tool) {
   return tool === 'claude-code' ? 'claude' : tool;
 }
 
+function renderSelectedToolsSummary() {
+  const container = document.getElementById('selected-tools-summary');
+  if (!container) return;
+  container.replaceChildren();
+  const heading = document.createElement('strong');
+  heading.textContent = '本次要配置：';
+  const names = selectedTools.map((tool) => tool === 'codex' ? 'Codex' : 'Claude Code');
+  const text = document.createElement('span');
+  text.textContent = names.join('、');
+  const hint = document.createElement('small');
+  hint.textContent = '在 New API 页面中，每个工具分别点击一次“CC Switch”并确认。';
+  container.append(heading, text, hint);
+}
+
+function updateOfficialConfirmButton() {
+  const button = document.getElementById('confirm-import-button');
+  if (!button) return;
+  const complete = officialChecklist.size > 0 && [...officialChecklist.values()].every(Boolean);
+  button.disabled = !providerPageOpened || !complete;
+}
+
+function renderOfficialChecklist() {
+  const container = document.getElementById('official-checklist');
+  const confirmButton = document.getElementById('confirm-import-button');
+  if (!container || !confirmButton) return;
+  container.replaceChildren();
+  officialChecklist = new Map(selectedTools.map((tool) => [appIdForTool(tool), false]));
+  for (const tool of selectedTools) {
+    const appId = appIdForTool(tool);
+    const label = document.createElement('label');
+    label.className = 'official-check-item';
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.dataset.appId = appId;
+    const text = document.createElement('span');
+    text.textContent = `${tool === 'codex' ? 'Codex' : 'Claude Code'} 已在 CC Switch 中确认导入`;
+    checkbox.addEventListener('change', () => {
+      officialChecklist.set(appId, checkbox.checked);
+      updateOfficialConfirmButton();
+    });
+    label.append(checkbox, text);
+    container.appendChild(label);
+  }
+  updateOfficialConfirmButton();
+}
+
 function renderImportActions() {
   const container = document.getElementById('import-actions');
   container.replaceChildren();
@@ -173,13 +223,18 @@ function renderImportActions() {
 
 async function runHealthCheck() {
   const status = document.getElementById('health-status');
+  if (!apiKey) {
+    status.textContent = '官方导入流程不会读取密钥。请在 CC Switch 和所选工具中发送一条消息，完成最终验证。';
+    status.className = 'status-line';
+    return;
+  }
   status.textContent = '正在检查中转站和本机工具…';
   status.className = 'status-line';
   try {
     const result = await window.onboarding.healthCheck(apiKey, selectedTools);
     const failedTools = Object.values(result.tools).filter((item) => !item.ok);
     const environmentOk = result.environmentOk ?? result.ok;
-    const allConfirmed = selectedTools.every((tool) => importStates.get(appIdForTool(tool)) === 'confirmed');
+    const allConfirmed = officialImportConfirmed || selectedTools.every((tool) => importStates.get(appIdForTool(tool)) === 'confirmed');
     if (!environmentOk) {
       const reason = failedTools[0]?.reason || '请先完成环境检查。';
       status.textContent = `环境检查未完成：${reason}`;
@@ -205,9 +260,11 @@ async function openProviderPage(page, statusElement, message) {
     await window.onboarding.openProviderPage(page);
     statusElement.textContent = message;
     statusElement.className = 'status-line success';
+    return true;
   } catch (error) {
     statusElement.textContent = error.message || '无法打开中转站页面。';
     statusElement.className = 'status-line error';
+    return false;
   }
 }
 
@@ -248,25 +305,51 @@ async function boot() {
 
   document.getElementById('start-button').addEventListener('click', () => showStep('tools'));
   document.getElementById('back-to-welcome').addEventListener('click', () => showStep('welcome'));
-  document.getElementById('back-to-tools').addEventListener('click', () => showStep('tools'));
-  document.getElementById('back-to-connection').addEventListener('click', () => showStep('connection'));
   document.getElementById('back-to-checking').addEventListener('click', () => showStep('checking'));
-  document.getElementById('continue-button').addEventListener('click', () => {
+  document.getElementById('back-to-plan').addEventListener('click', () => showStep('plan'));
+  document.getElementById('continue-button').addEventListener('click', async () => {
     selectedTools = [...document.querySelectorAll('.tool-option input:checked')].map((input) => input.value);
     if (selectedTools.length === 0) {
       alert('请至少选择一个工具。');
       return;
     }
-    showStep('connection');
+    manualCredentialMode = false;
+    showStep('checking');
+    document.getElementById('environment').textContent = '正在检查，请稍候…';
+    renderEnvironment(await window.onboarding.detectEnvironment());
+    document.getElementById('model-selection').textContent = '模型由 New API 官方导入页面选择，暂时不需要在这里填写。';
   });
 
   const connectionStatus = document.getElementById('connection-status');
-  document.getElementById('register-button').addEventListener('click', () => openProviderPage('registerUrl', connectionStatus, '注册页面已打开。注册完成后，请进入“密钥 / API Keys”页面创建接入密钥。'));
-  document.getElementById('keys-button').addEventListener('click', () => openProviderPage('keysUrl', connectionStatus, '密钥页面已打开。如果还没登录，先登录；然后创建一条新的接入密钥。'));
-  document.getElementById('login-button').addEventListener('click', () => openProviderPage('loginUrl', connectionStatus, '登录页面已打开。登录后请进入“密钥 / API Keys”页面创建接入密钥。'));
-  document.getElementById('tutorial-button').addEventListener('click', () => openProviderPage('tutorialUrl', connectionStatus, '图文教程已打开。看完后回到这里粘贴接入密钥。'));
+  document.getElementById('official-import-button').addEventListener('click', async () => {
+    const opened = await openProviderPage('keysUrl', connectionStatus, '令牌页面已打开。创建密钥后，点击密钥右侧的“CC Switch”，选择工具并在 CC Switch 中确认。');
+    providerPageOpened = opened;
+    updateOfficialConfirmButton();
+  });
+  document.getElementById('confirm-import-button').addEventListener('click', () => {
+    if (!providerPageOpened) {
+      connectionStatus.textContent = '请先点击“打开中转站令牌页面”，完成 New API 官方导入后再回来。';
+      connectionStatus.className = 'status-line error';
+      return;
+    }
+    officialImportConfirmed = true;
+    document.getElementById('health-button').textContent = '我已发送测试消息';
+    document.getElementById('import-status').textContent = '已记录你的确认。助手不会读取 CC Switch 内部配置，请在工具里发送一条消息完成最终验证。';
+    document.getElementById('import-status').className = 'status-line success';
+    showStep('done');
+  });
+  document.getElementById('register-button').addEventListener('click', async () => {
+    providerPageOpened = await openProviderPage('registerUrl', connectionStatus, '注册页面已打开。注册完成后，请进入“密钥 / API Keys”页面创建接入密钥。');
+    updateOfficialConfirmButton();
+  });
+  document.getElementById('login-button').addEventListener('click', async () => {
+    providerPageOpened = await openProviderPage('loginUrl', connectionStatus, '登录页面已打开。登录后请进入“密钥 / API Keys”页面创建接入密钥。');
+    updateOfficialConfirmButton();
+  });
+  document.getElementById('tutorial-button').addEventListener('click', () => openProviderPage('tutorialUrl', connectionStatus, '图文教程已打开。看完后按教程在 New API 页面使用官方 CC Switch 导入。'));
 
   document.getElementById('connect-button').addEventListener('click', async () => {
+    manualCredentialMode = true;
     const input = document.getElementById('api-key');
     const status = document.getElementById('connection-status');
     apiKey = input.value.trim();
@@ -294,7 +377,7 @@ async function boot() {
   });
 
   document.getElementById('next-to-plan').addEventListener('click', async () => {
-    if (!validateSelectedModels()) return;
+    if (manualCredentialMode && !validateSelectedModels()) return;
     showStep('plan');
     installerStatuses = new Map();
     renderPlan(await window.onboarding.buildPlan(selectedTools));
@@ -314,13 +397,21 @@ async function boot() {
       const failed = results.find((item) => !item.ok);
       if (failed?.cancelled) throw new Error('安装已取消。');
       if (failed) throw new Error(`${failed.toolId} 安装失败：${failed.error}`);
-      status.textContent = '安装和环境检查已完成。接下来请在 CC Switch 中确认配置导入。';
+      status.textContent = '安装和环境检查已完成。接下来使用 New API 官方页面导入 CC Switch。';
       status.className = 'status-line success';
-      renderImportActions();
       cancelButton.disabled = true;
       installationRunning = false;
       cancellationRequested = false;
-      showStep('done');
+      if (manualCredentialMode) {
+        renderImportActions();
+        showStep('done');
+      } else {
+        renderSelectedToolsSummary();
+        renderOfficialChecklist();
+        connectionStatus.textContent = '电脑已经准备好。请打开 New API 官方令牌页面，使用页面里的 CC Switch 按钮导入。';
+        connectionStatus.className = 'status-line success';
+        showStep('connection');
+      }
     } catch (error) {
       status.textContent = error.message || '安装失败，请重试。';
       status.className = 'status-line error';
@@ -375,9 +466,15 @@ async function boot() {
     apiKey = '';
     connectionResult = null;
     selectedTools = [];
+    manualCredentialMode = false;
     selectedModels = {};
     importStates = new Map();
     cancellationRequested = false;
+    providerPageOpened = false;
+    officialImportConfirmed = false;
+    officialChecklist = new Map();
+    document.getElementById('official-checklist').replaceChildren();
+    document.getElementById('confirm-import-button').disabled = true;
     document.getElementById('model-selection').replaceChildren();
     showStep('welcome');
   });

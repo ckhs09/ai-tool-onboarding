@@ -6,50 +6,55 @@
 
 - [ ] 创建全新 Windows 10/11 x64 虚拟机快照；
 - [ ] 不预装 CC Switch、Codex、Claude Code；
-- [ ] 准备目标 New API 测试账号和可撤销 API Key；
-- [ ] 确认测试账号至少有一个 Codex 兼容模型和一个 Claude 兼容模型；
+- [ ] 准备可撤销的 New API 测试账号；
 - [ ] 将站点配置写入 `config/site.local.json`，不提交该文件；
-- [ ] 记录测试机 Windows 版本、架构、是否有管理员权限、是否有 winget。
+- [ ] 记录测试机 Windows 版本、架构、是否有管理员权限、是否有 winget；
+- [ ] 准备低成本真实请求的测试模型，但不要把 API Key 写入测试记录。
 
-## A. Codex 全新安装
+## A. Codex 官方导入主流程
 
 1. [ ] 启动助手；
 2. [ ] 选择 Codex；
-3. [ ] 输入 API Key；
-4. [ ] 确认 `/v1/models` 验证成功；
-5. [ ] 确认环境检查显示 CC Switch 未安装；
-6. [ ] 点击开始安装；
-7. [ ] 确认 CC Switch MSI 安装完成；
-8. [ ] 即使没有 Node.js/npm，也应继续完成；Windows MVP 的 Codex standalone 安装不依赖 Node.js/npm；
-9. [ ] 确认 Codex 安装完成且 `codex --version` 检查成功；
-10. [ ] 点击 Codex 导入按钮，在 CC Switch 中确认；
-11. [ ] 若选择了 Claude Code，确认 Codex 导入完成后再点击 Claude Code 导入按钮；
-12. [ ] 确认 CC Switch 中出现 New API provider；
-13. [ ] 点击“检查是否可用”；
-14. [ ] 用 Codex 发起一次低成本真实请求；
-15. [ ] 截图保存安装、导入和真实请求结果。
+3. [ ] 确认环境检查显示 CC Switch / Codex 的状态；
+4. [ ] 点击继续安装，确认 CC Switch 和 Codex 安装完成；
+5. [ ] 点击“打开中转站令牌页面”；
+6. [ ] 在 New API 页面注册或登录，进入“密钥 / API Keys”；
+7. [ ] 创建一条接入密钥，不把密钥复制到助手；
+8. [ ] 点击密钥右侧的“CC Switch”，选择 Codex；
+9. [ ] 在 CC Switch 中确认导入；
+10. [ ] 回到助手，勾选“Codex 已在 CC Switch 中确认导入”；
+11. [ ] 点击“我已为所有选中工具完成导入”；
+12. [ ] 在 Codex 中发送一次低成本真实请求；
+13. [ ] 截图保存安装、官方导入和真实请求结果（遮盖账号信息）。
 
-## B. Claude Code 全新安装
+## B. Codex + Claude Code 多工具主流程
 
-1. [ ] 回滚到干净快照；
-2. [ ] 选择 Claude Code；
-3. [ ] 验证 API Key；
-4. [ ] 完成 CC Switch 和 Claude Code 安装；
-5. [ ] 在 CC Switch 中确认 Claude 导入；
-6. [ ] 确认 `claude --version` 检查成功；
-7. [ ] 用 Claude Code 发起一次低成本真实请求；
+1. [ ] 选择 Codex 和 Claude Code；
+2. [ ] 安装两个工具；
+3. [ ] 在 New API 页面为 Codex 点击一次“CC Switch”并在 CC Switch 中确认；
+4. [ ] 回到 New API 页面，为 Claude Code 再点击一次“CC Switch”并确认；
+5. [ ] 回到助手，分别勾选两个工具的确认项；
+6. [ ] 确认未勾选全部工具前，“我已为所有选中工具完成导入”不可点击；
+7. [ ] 分别用 Codex 和 Claude Code 发送低成本真实请求；
 8. [ ] 记录是否需要重启终端或重启系统才能刷新 PATH。
 
-## C. 重复运行和失败处理
+## C. 备用手动 Key 流程
+
+1. [ ] 展开“我已经有接入密钥，使用备用方式”；
+2. [ ] 输入可撤销的测试 Key；
+3. [ ] 确认 `/v1/models` 验证成功；
+4. [ ] 确认助手生成 `ccswitch://` 导入请求；
+5. [ ] 在 CC Switch 中确认导入；
+6. [ ] 确认错误 Key 显示清晰错误且不泄露 Key。
+
+## D. 重复运行和失败处理
 
 - [ ] 重新运行助手，已安装组件被跳过；
 - [ ] 下载中断后重试不会留下可执行的 `.partial` 文件；
-- [ ] 错误 API Key 显示清晰错误，不泄露 Key；
-- [ ] 关闭 CC Switch 后再点击导入，错误提示可理解；
+- [ ] 关闭 CC Switch 后再点击备用导入，错误提示可理解；
 - [ ] 无 winget 时显示可执行的下一步；
 - [ ] 无管理员权限时显示权限原因；
 - [ ] 目标域名不可达时在合理时间内超时并允许重试；
-- [ ] 中转站返回空模型列表时阻止继续安装；
 - [ ] 重新运行不会覆盖用户已有配置。
 
 ## 通过标准
@@ -58,7 +63,7 @@
 
 - Codex 和 Claude Code 至少各完成一次真实安装或明确记录不支持原因；
 - 至少一个工具完成真实 API 请求；
-- CC Switch 导入在真实桌面环境中完成；
-- 重复运行、网络错误、权限错误均有清晰结果；
+- New API 官方 CC Switch 导入在真实桌面环境中完成；
+- 多工具场景按工具分别导入，且助手不会在未逐项确认时放行；
+- 备用流程、重复运行、网络错误、权限错误均有清晰结果；
 - 测试记录中不包含真实 API Key、绑定码或完整请求内容。
-

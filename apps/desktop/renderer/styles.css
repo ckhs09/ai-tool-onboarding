@@ -24,7 +24,7 @@ h2 { font-size: 30px; line-height: 1.15; }
 .secondary { background: #eef1f7; color: #28334b; padding: 12px 20px; }
 .link-button { background: transparent; color: #3156d9; padding: 8px 0; }
 .step-title { display: flex; gap: 16px; align-items: center; margin-bottom: 18px; }
-.step-number { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; background: #eef1ff; color: #3156d9; font-weight: 850; }
+.step-number { display: grid; place-items: center; min-width: 42px; width: auto; padding: 0 12px; white-space: nowrap; height: 42px; border-radius: 14px; background: #eef1ff; color: #3156d9; font-weight: 850; }
 .tool-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 28px 0; }
 .tool-option { display: flex; gap: 14px; align-items: center; border: 1px solid #e3e7f0; border-radius: 16px; padding: 18px; cursor: pointer; }
 .tool-option:has(input:checked) { border-color: #3156d9; background: #f3f6ff; }
@@ -79,3 +79,18 @@ footer { padding: 22px 4px 0; color: #8b93a6; font-size: 12px; }
 .key-panel { margin-top: 18px; padding-top: 6px; border-top: 1px solid #e9edf4; }
 .field-hint { color: #8b93a6; font-size: 12px; }
 @media (max-width: 720px) { .auth-grid { grid-template-columns: 1fr; } }
+.official-import-box { margin-top: 22px; padding: 18px; border: 1px solid #dfe4ef; border-radius: 14px; background: #f8faff; }
+.official-import-box .primary { display: block; }
+.official-import-box .import-note { margin: 12px 0; }
+.manual-fallback { margin-top: 22px; color: #6f7891; font-size: 13px; }
+.manual-fallback summary { cursor: pointer; color: #3156d9; font-weight: 750; }
+.manual-fallback .key-panel { margin-top: 12px; }
+
+.selected-tools-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 18px 0 4px; padding: 14px 16px; border-radius: 12px; background: #f3f6ff; color: #28334b; }
+.selected-tools-summary strong { color: #3156d9; }
+.selected-tools-summary small { flex-basis: 100%; color: #6f7891; }
+.auth-choice-primary { border-color: #3156d9; background: #f3f6ff; }
+
+.official-checklist { display: grid; gap: 10px; margin-top: 16px; }
+.official-check-item { display: flex; align-items: center; gap: 10px; padding: 11px 13px; border: 1px solid #dfe4ef; border-radius: 10px; background: #fff; color: #28334b; }
+.official-check-item input { width: 17px; height: 17px; accent-color: #3156d9; }

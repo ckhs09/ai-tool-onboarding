@@ -7,14 +7,14 @@
 让一个几乎没有技术经验、电脑上也没有预装 AI 工具的用户，通过以下流程完成使用准备：
 
 ```text
-下载接入助手 → 选择 Codex/Claude Code → 在站点注册/登录并创建接入密钥 → 粘贴密钥验证 → 自动检查并安装 CC Switch/工具 → 唤起 CC Switch 导入 → 检查可用性
+下载接入助手 → 选择 Codex/Claude Code → 自动安装 CC Switch/工具 → 打开 New API 官方令牌页 → 用户使用官方 CC Switch 按钮导入 → 检查可用性
 ```
 
 项目不会把用户锁定在某一个中转站。New API 是第一方适配器和默认示例；CC Switch 会被自动安装并配置为用户可以继续自由使用的本地工具。
 
 ## 当前状态
 
-项目处于 **Windows 优先 MVP 技术验证阶段**。桌面流程、环境检测、CC Switch MSI 下载与 SHA-256 校验、Codex/Claude Code 安装任务、New API → CC Switch 深链接、安装后检测和连通性检查已经建立。当前最重要的产品修复是：不再把“输入 API Key”当成新手第一步，而是在程序内提供注册、登录、密钥页面和图文教程入口；由于目标站点没有向本项目公开浏览器绑定/自动发 Key 接口，用户仍需在站点创建密钥后粘贴到助手。
+项目处于 **Windows 优先 MVP 技术验证阶段**。桌面流程、环境检测、CC Switch MSI 下载与 SHA-256 校验、Codex/Claude Code 安装任务和安装后检查已经建立。当前主流程复用 New API 自己的 CC Switch 官方导入：助手只负责安装环境和打开令牌页面，不读取用户密码、浏览器会话或 API Key；用户在 New API 页面创建密钥后，直接点击官方“CC Switch”按钮完成导入。手动 API Key 深链接只保留为兼容备用路径。
 
 ## MVP 范围
 
@@ -38,7 +38,7 @@
 
 ## 站点定制
 
-站长 Fork 后复制 `config/site.example.json` 为 `config/site.local.json`，替换品牌、帮助地址、New API `provider.baseUrl` 和 `onboarding` 下的注册/登录/密钥/教程地址。如果你的 New API Fork 把模型接口放在不同路径，可按实际接口修改 `provider.modelsPath`（默认 `/v1/models`）。`config/site.local.json` 已被 Git 忽略，不能把真实 Key 放进去；用户的 Key 只在桌面助手运行期间输入。
+站长 Fork 后复制 `config/site.example.json` 为 `config/site.local.json`，替换品牌、帮助地址、New API `provider.baseUrl` 和 `onboarding` 下的注册/登录/密钥/教程地址。如果你的 New API Fork 把模型接口放在不同路径，可按实际接口修改 `provider.modelsPath`（默认 `/v1/models`）。`config/site.local.json` 已被 Git 忽略，不能把真实 Key 放进去。主流程不要求用户把 Key 输入助手；只有选择备用方式时，Key 才会在本次助手运行期间暂存在内存中。
 
 ```powershell
 Copy-Item config/site.example.json config/site.local.json
@@ -55,7 +55,7 @@ $env:PACKAGER_OUT = "D:\Build\AI-Tool-Onboarding"
 npm run pack:win
 ```
 
-打包脚本要求提供真实站点配置：默认读取 `config/site.local.json`，也可以通过 `SITE_CONFIG_FILE` 指定路径。脚本会拒绝 `example.com` 和常见敏感字段，并将不含密钥的配置作为 `resources/site.json` 放入发布包。API Key 仍只在用户运行期间输入，不应写入站点配置。
+打包脚本要求提供真实站点配置：默认读取 `config/site.local.json`，也可以通过 `SITE_CONFIG_FILE` 指定路径。脚本会拒绝 `example.com` 和常见敏感字段，并将不含密钥的配置作为 `resources/site.json` 放入发布包。官方主流程不读取 API Key；备用流程的 API Key 仍只在用户运行期间暂存在内存中，不应写入站点配置。
 
 如果国内网络需要镜像，可在 `downloads.ccswitch` 中提供受控的 `releaseApiUrl` 或 `mirrorBaseUrl`；安装器仍会对最终 MSI 做 SHA-256 校验，不接受任意命令。
 
@@ -110,7 +110,7 @@ tests/              集成测试与样例
 
 ## 开发前状态
 
-本仓库已经包含可运行的 Electron 原型和核心模块。下一步是用目标站点配置在干净 Windows 10/11 x64 环境验证：CC Switch 实际安装、深链接导入、工具版本检查和真实请求。
+本仓库已经包含可运行的 Electron 原型和核心模块。下一步是用目标站点配置在干净 Windows 10/11 x64 环境验证：CC Switch 实际安装、New API 官方导入、工具版本检查和真实请求。
 
 
 
