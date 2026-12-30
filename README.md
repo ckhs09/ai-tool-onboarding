@@ -55,7 +55,7 @@ $env:PACKAGER_OUT = "D:\Build\AI-Tool-Onboarding"
 npm run pack:win
 ```
 
-脚本会拒绝在打包时自动带入 `config/site.local.json`，避免把站点私密配置误打进发布包。站长应在自己的受控构建环境中显式准备配置，并在发布前确认其中不含 API Key。
+打包脚本要求提供真实站点配置：默认读取 `config/site.local.json`，也可以通过 `SITE_CONFIG_FILE` 指定路径。脚本会拒绝 `example.com` 和常见敏感字段，并将不含密钥的配置作为 `resources/site.local.json` 放入发布包。API Key 仍只在用户运行期间输入，不应写入站点配置。
 
 如果国内网络需要镜像，可在 `downloads.ccswitch` 中提供受控的 `releaseApiUrl` 或 `mirrorBaseUrl`；安装器仍会对最终 MSI 做 SHA-256 校验，不接受任意命令。
 
@@ -109,6 +109,7 @@ tests/              集成测试与样例
 ## 开发前状态
 
 本仓库已经包含可运行的 Electron 原型和核心模块。下一步是用目标站点配置在干净 Windows 10/11 x64 环境验证：CC Switch 实际安装、深链接导入、工具版本检查和真实请求。
+
 
 
 
