@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
       - run: npm ci
       - run: npm test
@@ -30,18 +30,28 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
       - run: npm ci
-      - name: Build portable package with the public example config
+      - name: Create CI-only site config
+        shell: pwsh
+        run: |
+          $config = @{
+            brand = @{ name = 'CI Build' }
+            provider = @{ type = 'new-api'; baseUrl = 'https://ci.invalid'; modelsPath = '/v1/models' }
+            onboarding = @{}
+            features = @{ ccswitch = $true; codex = $true; claudeCode = $true; manualApiKeyFallback = $false }
+          } | ConvertTo-Json -Depth 8
+          $config | Set-Content -Path (Join-Path $env:RUNNER_TEMP 'site-ci.json') -Encoding utf8
+      - name: Build portable package with the CI-only config
         shell: pwsh
         env:
-          SITE_CONFIG_FILE: config/site.example.json
+          SITE_CONFIG_FILE: ${{ runner.temp }}\site-ci.json
           PACKAGER_OUT: dist-ci
         run: npm run pack:win
-      - name: Upload portable package
+      - name: Upload CI smoke-test package
         uses: actions/upload-artifact@v4
         with:
-          name: ai-tool-onboarding-windows-portable
+          name: ai-tool-onboarding-windows-ci-smoke-test
           path: dist-ci/AI-Tool-Onboarding-win32-x64
           if-no-files-found: error
