@@ -132,7 +132,9 @@ async function main() {
       appCopyright: 'Apache-2.0 open-source project',
       extraResource: [stagedSiteConfig],
       ignore: [
-        /^\\?\/dist(?:\\?\/|$)/,
+        /^\\?\/dist(?:[^\\?\/]*)(?:\\?\/|$)/,
+        /^\\?\/(?:README|CHANGELOG|RELEASE_NOTES|SECURITY|CODE_OF_CONDUCT)\.md$/i,
+        /^\\?\/\.gitignore$/i,
         /^\\?\/tests(?:\\?\/|$)/,
         /^\\?\/docs(?:\\?\/|$)/,
         /^\\?\/scripts(?:\\?\/|$)/,
