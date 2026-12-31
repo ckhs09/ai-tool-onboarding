@@ -64,7 +64,7 @@
           <div class="guide-box"><strong>先确认账号可以使用 AI</strong><p>API Key 只是给 AI 工具使用的通行证，不是余额。请先在网站的“余额 / 充值 / 套餐”页面确认有免费额度或可用余额；如果没有，请先充值或开通套餐，否则后面测试可能失败。</p></div>
           <div class="guide-box key-meaning-box"><strong>API Key 是什么？</strong><p>它是一串给 Codex 或 Claude Code 使用的密钥。创建后不用复制给别人，也不是你的登录密码。</p></div>
           <div class="guide-box"><strong>接下来只做这三件事</strong><ol><li>打开网站的密钥页面；</li><li>点击“创建密钥”或“新建 API Key”；</li><li>创建完成后，点击这条 API Key 旁的“CC Switch”。</li></ol></div>
-          <div class="official-import-box"><button id="official-import-button" class="primary" type="button">打开密钥页面（手动创建）</button><p class="import-note">网站会打开在浏览器中。请在浏览器里完成上面的步骤；你不需要复制或手动粘贴 API Key。</p><button id="key-ready-button" class="secondary" type="button" hidden>我已创建 API Key，并点击了 CC Switch</button></div>
+          <div class="official-import-box"><div class="security-warning"><strong>安全提醒</strong><p>API Key 是真实的调用凭证。请只在这个网站自己的密钥页面点击“CC Switch”，不要复制、截图或转发 API Key，也不要把 <code>ccswitch://</code> 链接粘贴到聊天或其他网站。本助手不会读取你的登录密码或 API Key。</p></div><button id="official-import-button" class="primary" type="button">打开密钥页面（手动创建）</button><p class="import-note">网站会打开在浏览器中。请在浏览器里完成上面的步骤；你不需要复制或手动粘贴 API Key。打开页面不等于已经创建或导入成功。</p><button id="key-ready-button" class="secondary" type="button" hidden>我已创建 API Key，并点击了 CC Switch</button></div>
         </div>
 
         <div id="import-stage" class="onboarding-stage hidden">
@@ -73,7 +73,7 @@
           <div class="step-subtitle"><span class="mini-step">3</span><div><strong>点击 CC Switch 导入</strong><p>API Key 是给 AI 工具使用的一串密钥；CC Switch 是电脑上的配置管理工具，负责把这条连接配置导入 Codex 或 Claude Code。</p></div></div>
           <div id="official-checklist" class="official-checklist"><p id="official-checklist-status" class="import-note"></p><ol class="fixed-steps"><li><strong>创建 API Key</strong>：在网站的密钥页面点击“创建密钥”或“新建 API Key”。</li><li><strong>点击 CC Switch</strong>：在刚创建的那条 API Key 旁边点击“CC Switch”。</li><li><strong>在 CC Switch 中确认</strong>：如果弹出确认窗口，请确认导入，并确认 CC Switch 中出现这条连接。</li><li><strong>回到这里</strong>：完成后点击下面的按钮继续。</li></ol></div>
           <div class="import-actions"><button id="reopen-keys-button" class="secondary" type="button">打开网站密钥页面</button><button id="return-from-provider-button" class="primary" type="button" hidden>我已在 CC Switch 中确认这条连接，查看测试方法</button></div>
-          <p class="import-note">本助手无法读取 CC Switch 是否成功，请确认 CC Switch 中已经出现这条连接配置，再点击上面的确认按钮。API Key 本身不包含余额，没有额度时测试仍会失败。</p>
+          <p class="import-note">这里只记录你的下一步，不代表程序已验证导入。请先在 CC Switch 的确认框中核对网站、工具和模型，并看到连接配置已经出现在 CC Switch 中；然后再点击确认。API Key 本身不包含余额，没有免费额度、套餐或账户余额时，测试仍会失败。</p>
         </div>
 
         <div id="connection-status" class="status-line"></div>
@@ -108,7 +108,7 @@
         <div class="success-mark">→</div>
         <p class="eyebrow">最后一步</p>
         <h2>请在工具里发送一条消息</h2>
-        <p class="muted">助手只记录了你的确认，无法读取 CC Switch 内部配置。请在你选择的工具中发送一条消息；收到回复后，说明配置基本可用。CC Switch 仍然属于你，以后可以添加其他供应商。</p>
+        <p class="muted">这里还没有自动验证成功。请在你选择的工具中发送一条最简单的消息，只有实际收到回复，才说明配置基本可用。若失败，先检查余额、密钥状态、模型和 CC Switch 当前选择。CC Switch 仍然属于你，以后可以添加其他供应商。</p>
         <div id="import-actions" class="import-actions"></div>
         <div id="import-status" class="status-line"></div>
         <div class="actions"><button id="open-ccswitch-button" class="secondary" type="button">打开 CC Switch</button><button id="health-button" class="secondary" type="button">查看验证方法</button><button id="restart-button" class="link-button" type="button">重新开始</button></div>

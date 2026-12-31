@@ -7,6 +7,7 @@ const root = path.resolve(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'apps/desktop/renderer/index.html'), 'utf8');
 const renderer = fs.readFileSync(path.join(root, 'apps/desktop/renderer/renderer.js'), 'utf8');
 const plan = fs.readFileSync(path.join(root, 'packages/core/src/plan.js'), 'utf8');
+const siteConfig = JSON.parse(fs.readFileSync(path.join(root, 'config/site.local.json'), 'utf8'));
 
 test('novice UI uses semantic step labels and honest completion wording', () => {
   assert.match(html, /第一步 · 选择工具/);
@@ -14,10 +15,17 @@ test('novice UI uses semantic step labels and honest completion wording', () => 
   assert.match(html, />安装工具</);
   assert.match(html, />连接服务</);
   assert.match(html, /请在工具里发送一条消息/);
-  assert.match(html, /助手只记录了你的确认/);
+  assert.match(html, /这里还没有自动验证成功/);
   assert.doesNotMatch(html, /step-number">[1345]</);
   assert.doesNotMatch(html, /打开中转站令牌页面/);
   assert.doesNotMatch(html, /配置已完成，请做一次最终检查/);
+});
+
+test('publish configuration keeps novice users on the official site import path', () => {
+  assert.equal(siteConfig.features.manualApiKeyFallback, false);
+  assert.match(html, /安全提醒/);
+  assert.match(html, /不要复制、截图或转发 API Key/);
+  assert.match(html, /ccswitch:/);
 });
 
 test('official import only becomes confirmable after the keys page is opened', () => {
@@ -92,7 +100,7 @@ test('official handoff avoids per-tool checkboxes and leads to a real tool test'
   assert.match(html, /我已在 CC Switch 中确认这条连接，查看测试方法/);
   assert.match(renderer, /markReturnedFromProvider\(flowState\)/);
   assert.match(renderer, /acknowledgeOfficialImport\(flowState\)/);
-  assert.match(html, /本助手无法读取 CC Switch 是否成功/);
+  assert.match(html, /这里只记录你的下一步，不代表程序已验证导入/);
   assert.match(renderer, /reopen-keys-button.*openKeysPage/s);
   assert.doesNotMatch(renderer, /const container = document\.getElementById\('official-checklist'\)[\s\S]*?container\.replaceChildren\(\)/);
 });
@@ -120,5 +128,3 @@ test('official completion is guarded by the official flow state', () => {
   assert.match(renderer, /setMode\(flowState, 'manual'\)/);
   assert.match(renderer, /providerPageOpened = false/);
 });
-
-

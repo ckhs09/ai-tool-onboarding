@@ -24,7 +24,7 @@
     "ccswitch": true,
     "codex": true,
     "claudeCode": true,
-    "manualApiKeyFallback": true
+    "manualApiKeyFallback": false
   },
   "downloads": {
     "ccswitch": {

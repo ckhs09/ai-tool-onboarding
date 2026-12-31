@@ -488,7 +488,7 @@ async function boot() {
       return;
     }
     officialImportConfirmed = true;
-    document.getElementById('import-status').textContent = '已记录你确认完成了网站和 CC Switch 中的操作。助手没有读取外部结果；下一步请在所选工具中发送一条消息。';
+    document.getElementById('import-status').textContent = '已记录你的操作，但尚未验证成功。助手没有读取外部结果；请在所选工具中发送一条消息，收到回复后才算基本可用。';
     document.getElementById('import-status').className = 'status-line';
     showStep('done');
   });
