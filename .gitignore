@@ -28,3 +28,9 @@ Thumbs.db
 # Windows build output
 dist/
 
+
+# User-supplied guide screenshots are for a local preview only.
+/apps/desktop/renderer/guide-photos-local/
+
+# Local preview packages are not source artifacts
+/dist-chatnest-guide-preview/

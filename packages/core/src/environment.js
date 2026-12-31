@@ -48,12 +48,14 @@ function windowsCandidates(toolId) {
 
 async function findCommand(candidates, extraPaths = []) {
   const locator = process.platform === 'win32' ? windowsSystemExecutable('where.exe') : 'which';
+  let uncertain = false;
   for (const candidate of candidates) {
     try {
-      const result = await execFileAsync(locator, [candidate], { windowsHide: true });
+      const result = await execFileAsync(locator, [process.platform === 'win32' ? '$PATH:' + candidate : candidate], { windowsHide: true, timeout: 3000 });
       const firstLine = String(result.stdout || '').split(/\r?\n/).find(Boolean);
       if (firstLine) return { found: true, command: candidate, path: firstLine.trim(), source: 'PATH' };
-    } catch {
+    } catch (error) {
+      if (error.code !== 1 || error.killed) uncertain = true;
       // Try the next candidate.
     }
   }
@@ -63,10 +65,10 @@ async function findCommand(candidates, extraPaths = []) {
         return { found: true, command: path.basename(candidatePath), path: candidatePath, source: 'known-path' };
       }
     } catch {
-      // Ignore inaccessible paths and continue detection.
+      uncertain = true;
     }
   }
-  return { found: false, command: null, path: null, source: null };
+  return { found: false, command: null, path: null, source: null, uncertain };
 }
 
 function expandWindowsEnvironment(value) {
@@ -75,7 +77,7 @@ function expandWindowsEnvironment(value) {
 
 async function readRegistryPath(key) {
   try {
-    const result = await execFileAsync(windowsSystemExecutable('reg.exe'), ['QUERY', key, '/v', 'Path'], { windowsHide: true });
+    const result = await execFileAsync(windowsSystemExecutable('reg.exe'), ['QUERY', key, '/v', 'Path'], { windowsHide: true, timeout: 3000 });
     const line = String(result.stdout || '').split(/\r?\n/).find((item) => /REG_(EXPAND_)?SZ\s+/i.test(item));
     return line ? expandWindowsEnvironment(line.replace(/^.*?REG_(?:EXPAND_)?SZ\s+/i, '').trim()) : '';
   } catch {
@@ -91,7 +93,7 @@ async function readCcswitchProtocol(execFileImpl = execFileAsync) {
   ];
   for (const key of keys) {
     try {
-      const result = await execFileImpl(windowsSystemExecutable('reg.exe'), ['QUERY', key, '/ve'], { windowsHide: true });
+      const result = await execFileImpl(windowsSystemExecutable('reg.exe'), ['QUERY', key, '/ve'], { windowsHide: true, timeout: 3000 });
       const line = String(result.stdout || '').split(/\r?\n/).find((item) => /REG_SZ\s+/i.test(item));
       if (line) return { registered: true, command: line.replace(/^.*?REG_SZ\s+/i, '').trim() };
     } catch {
@@ -165,7 +167,7 @@ async function windowsRegistryCandidates(toolId, execFileImpl = execFileAsync) {
   const candidates = [];
   for (const root of roots) {
     try {
-      const result = await execFileImpl(windowsSystemExecutable('reg.exe'), ['QUERY', root, '/s'], { windowsHide: true });
+      const result = await execFileImpl(windowsSystemExecutable('reg.exe'), ['QUERY', root, '/s'], { windowsHide: true, timeout: 3000 });
       candidates.push(...extractWindowsInstalledPaths(result.stdout));
     } catch {
       // Some registry hives may be inaccessible to a standard user.
@@ -209,9 +211,17 @@ async function verifyTool(toolId, environment = null) {
   const detection = environment?.tools?.[toolId] || await detectTool(toolId);
   if (!detection.found) return { ok: false, toolId, found: false, reason: '未检测到安装文件或命令。' };
   if (toolId === 'ccswitch') {
-    if (detection.protocolRegistered === false) return { ok: false, toolId, found: true, detection, reason: '已找到 CC Switch，但 ccswitch:// 协议未注册。请重新安装 CC Switch。' };
-    if (detection.protocolRegistered === true && detection.protocolMatches === false) return { ok: false, toolId, found: true, detection, reason: 'ccswitch:// 协议指向了另一份程序。请重新安装或修复 CC Switch。' };
-    return { ok: true, toolId, found: true, version: null, detection, note: '已检测到 CC Switch 应用和导入协议。' };
+    if (detection.protocolRegistered !== true) {
+      return { ok: false, toolId, found: true, detection, reason: detection.protocolRegistered === false
+        ? '已找到 CC Switch，但 ccswitch:// 协议未注册。请重新安装或修复 CC Switch。'
+        : '已找到 CC Switch，但无法确认 ccswitch:// 导入协议已注册。请重新检查或修复 CC Switch。' };
+    }
+    if (detection.protocolMatches !== true) {
+      return { ok: false, toolId, found: true, detection, reason: detection.protocolMatches === false
+        ? 'ccswitch:// 协议指向了另一份程序。请重新安装或修复 CC Switch。'
+        : '无法确认 ccswitch:// 协议指向当前这份 CC Switch。请重新检查或修复 CC Switch。' };
+    }
+    return { ok: true, toolId, found: true, version: null, detection, note: '已检测到 CC Switch 应用，导入协议也已核验。' };
   }
   try {
     const executable = detection.path || detection.command;

@@ -17,6 +17,8 @@ async function executeInstallSequence({
   selectedTools = [],
   config = { features: {}, downloads: {} },
   destinationDir,
+  approvedChanges,
+  checkBeforeInstall,
   detectEnvironmentImpl = detectEnvironment,
   verifyToolImpl = verifyTool,
   executeInstallImpl = executeInstall,
@@ -37,17 +39,28 @@ async function executeInstallSequence({
       results.push({ toolId, ok: false, cancelled: true, error: '安装已取消。' });
       break;
     }
-    if (isToolInstalled(toolId, environment)) {
+    const found = isToolInstalled(toolId, environment);
+    const observed = environment.tools?.[toolId];
+    const canChange = (state) => !approvedChanges || (observed && !observed.uncertain && approvedChanges.get(toolId) === state);
+    let pathOnly = false;
+    if (found) {
       const verification = await verifyToolImpl(toolId, environment);
-      if (verification.ok) {
+      pathOnly = Boolean(approvedChanges && verification.ok && toolId !== 'ccswitch' && observed?.source !== 'PATH');
+      if (verification.ok && !pathOnly) {
         results.push({ toolId, ok: true, skipped: true, verification });
         onStatus?.({ toolId, status: 'skipped', message: '已安装，跳过重复安装。' });
         continue;
       }
     }
 
+    const state = found ? 'repair' : 'missing';
+    if (pathOnly || !canChange(state)) {
+      results.push({ toolId, ok: false, error: '本机状态与刚才的检查不同。请重新检查后再决定，不会自动改动这项工具。' });
+      break;
+    }
     onStatus?.({ toolId, status: 'running' });
     try {
+      await checkBeforeInstall?.(toolId);
       const source = configuredDownloadSource(config, toolId);
       const result = await executeInstallImpl(toolId, {
         dryRun: false,
@@ -67,6 +80,12 @@ async function executeInstallSequence({
       });
       environment = await detectEnvironmentImpl();
       const detection = toolId === 'node-runtime' ? environment.runtime?.nodeCommand : environment.tools?.[toolId];
+      if (approvedChanges && result.rebootRequired) throw new Error('安装程序要求重启后才能完成检查。');
+      if (approvedChanges) {
+        const verified = await verifyToolImpl(toolId, environment);
+        if (!verified.ok) throw new Error(verified.reason || '安装后核验未通过。');
+        if (toolId !== 'ccswitch' && detection?.source !== 'PATH') throw new Error('安装后，终端搜索路径仍找不到此工具。');
+      }
       results.push({ toolId, ok: true, result, detection });
       onStatus?.({ toolId, status: 'succeeded', detection });
     } catch (error) {

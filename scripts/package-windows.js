@@ -133,6 +133,9 @@ async function main() {
       appCopyright: 'Apache-2.0 open-source project',
       extraResource: [stagedSiteConfig],
       ignore: [
+        // Never ship the old guide images. Only opt-in local builds may include cropped real photos.
+        ...(process.env.LOCAL_GUIDE_PHOTOS === '1' ? [] : [/^\\?\/apps\/desktop\/renderer\/guide-photos-local(?:\\?\/|$)/]),
+        /^\\?\/apps\/desktop\/renderer\/guide-images(?:\\?\/|$)/,
         /^\\?\/dist(?:[^\\?\/]*)(?:\\?\/|$)/,
         /^\\?\/(?:README|CHANGELOG|RELEASE_NOTES|SECURITY|CODE_OF_CONDUCT)\.md$/i,
         /^\\?\/\.gitignore$/i,

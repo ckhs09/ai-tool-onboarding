@@ -8,6 +8,7 @@ const {
   executeInstallSequence,
   redactObject,
 } = require('../../packages/core/src');
+const { getPlatformCheck, checkInstallPrerequisites, reviewPreparation } = require('../../packages/core/src/preparation');
 const { NewApiAdapter } = require('../../packages/providers/new-api/adapter');
 
 let mainWindow;
@@ -144,7 +145,7 @@ ipcMain.handle('app:get-config', () => {
     provider: { type: config.provider.type, baseUrl: config.provider.baseUrl, modelsPath: config.provider.modelsPath, defaultModels: config.provider.defaultModels },
     onboarding: config.onboarding,
     features: config.features,
-    platform: { name: process.platform, arch: process.arch, supported: process.platform === 'win32' && process.arch === 'x64' },
+    platform: { name: process.platform, arch: process.arch, supported: getPlatformCheck().state === 'ready' },
   };
 });
 
@@ -153,6 +154,22 @@ ipcMain.handle('app:detect-environment', async () => detectEnvironment());
 ipcMain.handle('app:build-plan', (_event, selectedTools) => {
   const config = getSiteConfig();
   return buildPlan({ selectedTools: normalizeSelectedTools(selectedTools), features: config.features });
+});
+
+const installDestination = () => path.join(app.getPath('temp'), 'ai-tool-onboarding');
+
+ipcMain.handle('app:review-preparation', (_event, tools) => reviewPreparation({
+  selectedTools: normalizeSelectedTools(tools), config: getSiteConfig(), destinationDir: installDestination(),
+}));
+
+ipcMain.handle('app:open-install-help', async (_event, toolId) => {
+  const urls = new Map([
+    ['ccswitch', 'https://github.com/farion1231/cc-switch/releases'],
+    ['codex', 'https://developers.openai.com/codex/cli/'],
+    ['claude-code', 'https://code.claude.com/docs/en/setup'],
+  ]);
+  if (!urls.has(toolId)) throw new Error('未知的工具说明。');
+  await shell.openExternal(urls.get(toolId));
 });
 
 ipcMain.handle('app:provider-status', () => getAdapter().adapter.describe());
@@ -181,7 +198,12 @@ ipcMain.handle('app:build-import-links', (_event, rawPayload) => {
 });
 
 ipcMain.handle('app:execute-install-plan', async (event, rawPayload) => {
-  const { selectedTools = [] } = normalizeIpcPayload(rawPayload);
+  const { selectedTools = [], changes } = normalizeIpcPayload(rawPayload);
+  const tools = normalizeSelectedTools(selectedTools);
+  const allowed = new Set(['ccswitch', ...tools]);
+  if (!Array.isArray(changes) || changes.length === 0 || changes.some((item) => !allowed.has(item?.toolId) || !['missing', 'repair'].includes(item?.state))) {
+    throw new Error('没有明确授权的安装或修复项目，请重新检查。');
+  }
   const senderId = event.sender.id;
   if (installControllers.has(senderId)) throw new Error('安装任务已经在运行，请等待当前任务结束。');
   const config = getSiteConfig();
@@ -190,10 +212,15 @@ ipcMain.handle('app:execute-install-plan', async (event, rawPayload) => {
   const abortOnDestroy = () => controller.abort();
   installControllers.set(senderId, controller);
   sender.once('destroyed', abortOnDestroy);
-  const destinationDir = path.join(app.getPath('temp'), 'ai-tool-onboarding');
+  const destinationDir = installDestination();
   try {
     const outcome = await executeInstallSequence({
-      selectedTools: normalizeSelectedTools(selectedTools),
+      selectedTools: tools,
+      approvedChanges: new Map(changes.map(({ toolId, state }) => [toolId, state])),
+      checkBeforeInstall: async (toolId) => {
+        const check = await checkInstallPrerequisites([toolId], { destinationDir });
+        if (check.state !== 'ready') throw new Error(check.detail);
+      },
       signal: controller.signal,
       config,
       destinationDir,

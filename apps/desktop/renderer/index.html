@@ -7,7 +7,7 @@
     <title>AI Tool Onboarding</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
-  <body>
+  <body class="showing-connection">
     <main class="shell">
       <header class="topbar">
         <div>
@@ -17,66 +17,130 @@
         <button id="support-button" class="link-button" type="button">需要帮助？</button>
       </header>
 
-      <section class="card hero" data-step="welcome">
+      <section class="card hero connection-wizard" data-step="welcome">
         <div class="hero-mark">✦</div>
         <div class="hero-content">
-          <p class="eyebrow">第一步 · 选择工具</p>
+          <p class="eyebrow">1 / 9 · 选择工具</p>
           <h2>你想在电脑上用哪个 AI 工具？</h2>
           <p class="muted">点选一个或多个。还没下载也没关系，后面会带你准备。</p>
           <div class="tool-grid">
             <label class="tool-option"><input type="checkbox" value="codex" /><span><strong>Codex</strong><small>OpenAI 的编程助手</small></span></label>
             <label class="tool-option"><input type="checkbox" value="claude-code" /><span><strong>Claude Code</strong><small>Anthropic 的编程助手</small></span></label>
           </div>
+          <p id="tool-selection-status" class="status-line error" role="status"></p>
           <div class="actions"><button id="start-button" class="primary" type="button">下一步：检查电脑</button></div>
         </div>
       </section>
 
-      <section class="card hidden" data-step="connection">
-        <div class="step-title"><span class="step-number">连接服务</span><div><p class="eyebrow">安装完成后</p><h2>先连接你的 AI 服务网站</h2></div></div>
-        <p class="muted">Codex 和 Claude Code 需要连接一个 AI 服务网站才能使用。这个网站也常被叫作“中转站”，负责提供账号和 AI 服务。<strong>CC Switch 是电脑上的配置管理工具，稍后会帮你把这条连接配置导入 Codex 或 Claude Code。</strong></p>
-        <div id="selected-tools-summary" class="selected-tools-summary"></div>
+      <section class="card connection-wizard hidden" data-step="connection">
+        <header class="connection-header">
+          <p class="connection-context" id="connection-context">连接服务</p>
+          <h2 id="connection-title" tabindex="-1">选择 AI 服务网站</h2>
+          <ol class="connection-phases hidden" id="connection-phases" aria-label="连接步骤">
+            <li>网页交接</li><li>客户端导入</li>
+          </ol>
+        </header>
 
         <div id="provider-stage" class="onboarding-stage">
-          <div class="guide-box explanation-box">
-            <strong>先选你要使用的网站</strong>
-            <p>这个网站也叫“中转站”，负责提供账号和 AI 服务。没有其他网站时，直接使用下面的默认网站；如果你已有自己的 AI 服务网站（New API），也可以改成它。</p>
-          </div>
           <div class="provider-picker">
-            <label class="field-label" for="provider-url">AI 服务网站地址</label>
-            <input id="provider-url" class="text-input" type="url" autocomplete="url" spellcheck="false" placeholder="https://你的站点.example" />
-            <p class="field-help"><strong>默认已为你选择 ChatNest AI</strong>，不需要修改，直接点击“使用这个网站”即可。若要使用自己的站点，请填写网站首页地址，不是 API Key，也不是 /v1 接口地址。</p>
-            <div class="provider-picker-footer"><span id="provider-preview" class="provider-preview"></span><button id="provider-use-button" class="primary" type="button">使用这个网站</button></div>
+            <strong id="recommended-provider-name">推荐站点</strong>
+            <p id="recommended-provider-host" class="field-help"></p>
+            <button id="provider-use-button" class="primary" type="button">使用推荐站点</button>
           </div>
+          <details id="custom-provider" class="provider-picker">
+            <summary>使用自己的服务网站（New API）</summary>
+            <div class="provider-fields">
+              <label class="field-label" for="provider-url">AI 服务网站地址</label>
+              <input id="provider-url" class="text-input" type="url" autocomplete="url" spellcheck="false" placeholder="https://你的站点.example" />
+              <p class="field-help">填写网站首页地址，不是 API Key，也不是 /v1 接口地址。</p>
+              <div class="provider-picker-footer"><span id="provider-preview" class="provider-preview"></span><button id="provider-custom-button" class="secondary" type="button">使用自定义站点</button></div>
+            </div>
+          </details>
         </div>
 
         <div id="account-stage" class="onboarding-stage hidden">
-          <div class="stage-heading"><span class="stage-kicker">第 1 步</span><div><strong>注册或登录</strong><p>在刚才选的网站里注册新账号，或登录已有账号。</p></div></div>
+          <p class="connection-lead">到 <strong id="account-site-name">AI 服务网站</strong> 登录。没有账号就先注册。</p>
           <div class="auth-grid account-choice-grid">
             <button id="register-button" class="auth-choice auth-choice-primary" type="button"><strong>我没有账号，去注册</strong><small>注册完成后回到这里</small></button>
             <button id="login-button" class="auth-choice" type="button"><strong>我有账号，去登录</strong><small>登录完成后回到这里</small></button>
           </div>
-          <button id="account-ready-button" class="primary" type="button" hidden>我已完成，下一步</button>
-          <p class="plain-help">登录密码只用于登录网站。下一步创建的 API Key 才是给 AI 工具使用的凭证。</p>
+          <div class="connection-nav" role="group" aria-label="登录导航">
+            <button id="account-back" class="secondary" type="button">返回选站</button>
+            <button id="account-ready-button" class="primary" type="button">我已登录，查看密钥指引</button>
+          </div>
+          <p class="plain-help">密码只在网站输入；API Key 才是给 AI 工具使用的凭证。</p>
         </div>
 
         <div id="key-stage" class="onboarding-stage hidden">
-          <div class="step-subtitle"><span class="mini-step">2</span><div><strong>创建 API Key</strong><p>登录后，在网站的“密钥 / API Keys”页面创建 API Key。它是给 AI 工具使用的密钥，不是登录密码。</p></div></div>
-          <div class="guide-box"><strong>先确认账号可以使用 AI</strong><p>API Key 只是给 AI 工具使用的通行证，不是余额。请先在网站的“余额 / 充值 / 套餐”页面确认有免费额度或可用余额；如果没有，请先充值或开通套餐，否则后面测试可能失败。</p></div>
-          <div class="guide-box key-meaning-box"><strong>API Key 是什么？</strong><p>它是一串给 Codex 或 Claude Code 使用的密钥。创建后不用复制给别人，也不是你的登录密码。</p></div>
-          <div class="guide-box"><strong>接下来只做这三件事</strong><ol><li>打开网站的密钥页面；</li><li>点击“创建密钥”或“新建 API Key”；</li><li>创建完成后，点击这条 API Key 旁的“CC Switch”。</li></ol></div>
-          <div class="official-import-box"><div class="security-warning"><strong>安全提醒</strong><p>API Key 是真实的调用凭证。请只在这个网站自己的密钥页面点击“CC Switch”，不要复制、截图或转发 API Key，也不要把 <code>ccswitch://</code> 链接粘贴到聊天或其他网站。本助手不会读取你的登录密码或 API Key。</p></div><button id="official-import-button" class="primary" type="button">打开密钥页面（手动创建）</button><p class="import-note">网站会打开在浏览器中。请在浏览器里完成上面的步骤；你不需要复制或手动粘贴 API Key。打开页面不等于已经创建或导入成功。</p><button id="key-ready-button" class="secondary" type="button" hidden>我已创建 API Key，并点击了 CC Switch</button></div>
+          <div id="keys-opening-panel" class="task-card">
+            <strong id="keys-opening-title">打开网站的密钥页</strong>
+            <p id="keys-opening-detail" role="status">接下来在浏览器里操作，不用复制或粘贴密钥。</p>
+            <div class="actions"><button id="official-import-button" class="primary" type="button">打开密钥页</button></div>
+          </div>
+          <div id="site-guide-card" class="hidden">
+            <div class="connection-split">
+              <div class="connection-copy">
+                <p class="window-tag">在浏览器操作</p>
+                <ol id="site-guide-instructions" class="connection-instructions"></ol>
+                <p id="site-guide-hint" class="connection-hint"></p>
+              </div>
+              <aside class="connection-checkpoint" aria-labelledby="site-guide-checkpoint-title">
+                <p class="window-tag" id="site-guide-checkpoint-title">核对当前画面</p>
+                <p id="site-guide-checkpoint" class="connection-lead"></p>
+                <div id="site-guide-photos" class="guide-photos" hidden></div>
+                <p class="connection-hint">画面不符先别继续；截图请遮住账号、密钥和完整导入链接。</p>
+                <p class="status-line" data-checkpoint-feedback role="status"></p>
+              </aside>
+            </div>
+            <div class="connection-nav" role="group" aria-label="助手导航">
+              <div class="connection-nav-secondary">
+                <button id="site-guide-reopen" class="secondary" type="button">打开密钥页</button>
+              </div>
+              <button id="site-guide-next" class="primary" type="button" disabled>已看到 CC Switch 导入窗口</button>
+            </div>
+          </div>
+          <div id="generic-key-guide">
+            <div class="guide-box"><strong>先确认账号可以使用 AI</strong><p>API Key 只是给 AI 工具使用的通行证，不是余额。请先在网站的“余额 / 充值 / 套餐”页面确认有免费额度或可用余额；如果没有，请先充值或开通套餐，否则后面测试可能失败。</p></div>
+            <div class="guide-box key-meaning-box"><strong>API Key 是什么？</strong><p>它是一串给 Codex 或 Claude Code 使用的密钥。创建后不用复制给别人，也不是你的登录密码。</p></div>
+            <div class="guide-box"><strong>接下来只做这三件事</strong><ol><li>打开网站的密钥页面；</li><li>点击“创建密钥”或“新建 API Key”；</li><li>创建完成后，点击这条 API Key 旁的“CC Switch”。</li></ol></div>
+          </div>
+          <div class="actions"><button id="key-ready-button" class="primary" type="button" hidden>我已创建 API Key，并点击了 CC Switch</button></div>
+          <button id="key-back" class="link-button" type="button">返回登录</button>
+          <details id="generic-key-help" class="guide-box"><summary>安全提醒和切换窗口</summary><p>用 Alt + Tab 在浏览器和助手之间切换。不要复制、截图或转发 API Key，也不要分享 <code>ccswitch://</code> 导入链接。助手不会读取你的登录密码或 API Key。</p></details>
         </div>
 
         <div id="import-stage" class="onboarding-stage hidden">
-          <div class="progress-path" aria-label="当前进度">1 注册或登录 <span>→</span> 2 创建 API Key <span>→</span> 3 点击 CC Switch <span>→</span> 4 回到这里</div>
-          <div class="task-card"><strong>现在请做这件事</strong><p>切换到刚才打开的网站，在你刚创建的那条 API Key 旁边点击“CC Switch”。</p></div>
-          <div class="step-subtitle"><span class="mini-step">3</span><div><strong>点击 CC Switch 导入</strong><p>API Key 是给 AI 工具使用的一串密钥；CC Switch 是电脑上的配置管理工具，负责把这条连接配置导入 Codex 或 Claude Code。</p></div></div>
-          <div id="official-checklist" class="official-checklist"><p id="official-checklist-status" class="import-note"></p><ol class="fixed-steps"><li><strong>创建 API Key</strong>：在网站的密钥页面点击“创建密钥”或“新建 API Key”。</li><li><strong>点击 CC Switch</strong>：在刚创建的那条 API Key 旁边点击“CC Switch”。</li><li><strong>在 CC Switch 中确认</strong>：如果弹出确认窗口，请确认导入，并确认 CC Switch 中出现这条连接。</li><li><strong>回到这里</strong>：完成后点击下面的按钮继续。</li></ol></div>
-          <div class="import-actions"><button id="reopen-keys-button" class="secondary" type="button">打开网站密钥页面</button><button id="return-from-provider-button" class="primary" type="button" hidden>我已在 CC Switch 中确认这条连接，查看测试方法</button></div>
-          <p class="import-note">这里只记录你的下一步，不代表程序已验证导入。请先在 CC Switch 的确认框中核对网站、工具和模型，并看到连接配置已经出现在 CC Switch 中；然后再点击确认。API Key 本身不包含余额，没有免费额度、套餐或账户余额时，测试仍会失败。</p>
+          <div id="site-guide-import-preview" class="connection-split hidden">
+            <div class="connection-copy">
+              <p class="window-tag">在 CC Switch 操作</p>
+              <ol class="connection-instructions">
+                <li><strong>核对应用和地址</strong><span>Codex · https://api.chatnest.top/v1</span></li>
+                <li><strong>核对模型</strong><span>要与刚才在网页上选的一致。</span></li>
+                <li><strong>点「导入」</strong><span>确认供应商名称也与你在网页填的一致。看到它出现在列表后，再回助手。</span></li>
+              </ol>
+              <p class="connection-hint">导入后要单独核对是否「使用中」，再测试连接。</p>
+            </div>
+            <aside class="connection-checkpoint" aria-labelledby="import-checkpoint-title">
+              <p class="window-tag" id="import-checkpoint-title">核对当前画面</p>
+              <p class="connection-lead">找到「确认导入供应商配置」窗口。如果还在浏览器，返回上一步。</p>
+              <div id="site-import-photos" class="guide-photos" hidden></div>
+              <p class="connection-hint">窗口或字段对不上，先不要确认。</p>
+              <p class="status-line" data-checkpoint-feedback role="status"></p>
+            </aside>
+          </div>
+          <div id="generic-import-intro" class="task-card"><strong>现在去 CC Switch 确认导入</strong><p>在 CC Switch 的窗口核对网站和工具，再点「导入」。</p></div>
+          <div id="official-checklist" class="official-checklist"><p id="official-checklist-status" class="import-note"></p><ol id="generic-import-checklist" class="fixed-steps"><li>在 CC Switch 中确认导入。</li><li>看到连接出现在 CC Switch 列表后，回到这里。</li></ol></div>
+          <div class="connection-nav" role="group" aria-label="助手导航">
+            <div class="connection-nav-secondary">
+              <button id="site-guide-revisit" class="secondary" type="button" hidden>上一步</button>
+              <button id="reopen-keys-button" class="link-button" type="button">打开网站密钥页面</button>
+            </div>
+            <button id="return-from-provider-button" class="primary" type="button" hidden>确认已导入，继续验证</button>
+          </div>
+          <p id="generic-import-note" class="import-note">这里只记录你的下一步，不代表程序已验证导入。</p>
         </div>
 
-        <div id="connection-status" class="status-line"></div>
+        <div id="connection-status" class="status-line" role="status"></div>
         <details class="manual-fallback">
           <summary>我已经配置过，不需要新手引导</summary>
           <div class="key-panel">
@@ -86,7 +150,7 @@
             <div class="actions"><button id="connect-button" class="primary" type="button">检查凭证并继续</button></div>
           </div>
         </details>
-        <div class="actions"><button id="back-to-plan" class="secondary" type="button">返回安装步骤</button></div>
+        <div class="connection-exit"><button id="back-to-plan" class="link-button" type="button">返回安装步骤</button></div>
       </section>
 
       <section class="card hidden" data-step="checking">
@@ -96,27 +160,103 @@
         <div class="actions"><button id="back-to-connection" class="secondary" type="button">返回</button><button id="next-to-plan" class="primary" type="button">继续安装</button></div>
       </section>
 
-      <section class="card hidden" data-step="plan">
-        <div class="step-title"><span class="step-number">安装工具</span><div><p class="eyebrow">第三步</p><h2>接下来会发生什么</h2></div></div>
+      <section class="card connection-wizard hidden" data-step="plan">
+        <header class="connection-header"><p class="connection-context">2 / 9 · 本机准备</p><h2>先准备电脑</h2><p class="connection-lead">先检查，再处理。你会看到每一项现在是什么状态；已通过的项目不会重复安装。</p></header>
+        <ol class="preparation-steps" aria-label="准备电脑的流程"><li class="current"><strong>1</strong><span>检查</span></li><li><strong>2</strong><span>处理问题</span></li><li><strong>3</strong><span>重新检查</span></li></ol>
+        <div id="preparation-summary" class="preparation-summary" role="status" aria-live="polite"></div>
         <div id="plan" class="plan"></div>
-        <div class="notice">我们将安装你刚才选择的工具。已经安装好的会自动跳过，安装过程中请不要关闭窗口。</div>
-        <div id="installation-status" class="status-line"></div>
-        <div class="actions"><button id="back-to-checking" class="secondary" type="button">返回</button><button id="install-button" class="primary" type="button">开始安装</button><button id="cancel-install-button" class="secondary" type="button" disabled>取消安装</button></div>
+        <p id="install-plan-note" class="connection-hint">检查不会安装或修改工具。</p>
+        <details id="install-manual-help" class="install-manual-help">
+          <summary>官方手动安装说明</summary>
+          <div class="connection-nav-secondary">
+            <button class="link-button" type="button" data-install-help="ccswitch">CC Switch</button>
+            <button class="link-button" type="button" data-install-help="codex">Codex</button>
+            <button class="link-button" type="button" data-install-help="claude-code">Claude Code</button>
+          </div>
+          <p class="connection-hint">手动处理后回到本页，点「重新检查」。</p>
+        </details>
+        <p id="install-help-status" class="status-line" role="status"></p>
+        <div id="installation-status" class="status-line" role="status"></div>
+        <div class="connection-nav" role="group" aria-label="安装导航"><button id="back-to-checking" class="secondary" type="button">返回工具选择</button><div class="connection-nav-secondary"><button id="recheck-install-button" class="secondary" type="button" hidden>重新检查</button><button id="cancel-install-button" class="secondary" type="button" hidden disabled>取消安装</button><button id="install-button" class="primary" type="button">开始安装</button></div></div>
       </section>
 
       <section class="card hidden" data-step="done">
-        <div class="success-mark">→</div>
-        <p class="eyebrow">最后一步</p>
+        <div class="success-mark" aria-hidden="true">→</div>
+        <p class="eyebrow done-kicker">最后一步</p>
         <h2>请在工具里发送一条消息</h2>
-        <p class="muted">这里还没有自动验证成功。请在你选择的工具中发送一条最简单的消息，只有实际收到回复，才说明配置基本可用。若失败，先检查余额、密钥状态、模型和 CC Switch 当前选择。CC Switch 仍然属于你，以后可以添加其他供应商。</p>
+        <p id="done-intro" class="muted">这里还没有自动验证成功。请在你选择的工具中发送一条最简单的消息，只有实际收到回复，才说明配置基本可用。若失败，先检查余额、密钥状态、模型和 CC Switch 当前选择。CC Switch 仍然属于你，以后可以添加其他供应商。</p>
+        <ol id="official-test-instructions" class="connection-instructions hidden">
+          <li><strong>启用连接</strong><span>在 CC Switch 找到刚导入的一行。还没显示「使用中」时，点「切换」。</span></li>
+          <li><strong>验证连接</strong><span>打开你选的工具，发一条消息。收到回复后，再到服务网站的使用日志核对。</span></li>
+        </ol>
+        <div id="site-test-panel" class="connection-split hidden">
+          <div class="connection-copy">
+            <ol class="connection-instructions">
+              <li><strong>先核对「使用中」</strong><span>在 CC Switch 的 Codex 供应商列表找同名连接；没显示「使用中」，就点那一行右侧的三角按钮切换。</span></li>
+              <li><strong>在 CC Switch 检测连通</strong><span>同一行点「⋯」→「检测连通」，等「连通正常」提示。</span></li>
+              <li><strong>回到助手确认</strong><span>检测失败时，先核对模型、密钥状态和站点余额，再回 CC Switch 重试。</span></li>
+            </ol>
+          </div>
+          <aside class="connection-checkpoint" aria-labelledby="verify-checkpoint-title">
+            <p class="window-tag" id="verify-checkpoint-title">核对当前画面</p>
+            <p class="connection-lead">「使用中」只说明选中了连接，「连通正常」也不能替代 Codex 的实际回复。</p>
+            <div id="site-test-photos" class="guide-photos" hidden></div>
+          </aside>
+        </div>
+        <div id="ccswitch-evidence" class="evidence hidden" role="group" aria-label="CC Switch 核对结果">
+          <label><input type="checkbox" id="evidence-active" /> 同名供应商显示「使用中」</label>
+          <label><input type="checkbox" id="evidence-reachable" /> 同一条供应商检测显示「连通正常」</label>
+        </div>
+        <div id="codex-test-panel" class="hidden">
+          <div class="connection-split">
+            <div class="connection-copy">
+              <p class="window-tag">在 Windows 终端操作</p>
+              <ol class="connection-instructions">
+                <li><strong>从项目文件夹启动 Codex</strong><span>打开一个新终端，在自己的项目目录运行 <code>codex</code>。</span></li>
+                <li><strong>发一条测试消息</strong><span>发送「请只回复 OK」，等 Codex 给出实际回复。</span></li>
+              </ol>
+            </div>
+            <aside class="connection-checkpoint" aria-labelledby="logs-checkpoint-title">
+              <p class="window-tag" id="logs-checkpoint-title">在 ChatNest 网页核对</p>
+              <p class="connection-lead">打开「使用日志」，按刚才的发送时间、模型和所用密钥名称（若显示），找到对应请求。</p>
+              <p class="connection-hint">只看到回复，还不能确定走的是 ChatNest。</p>
+            </aside>
+          </div>
+          <div class="evidence" role="group" aria-label="实际请求核对结果">
+            <label><input type="checkbox" id="evidence-reply" /> Codex 已收到回复</label>
+            <label><input type="checkbox" id="evidence-log" disabled /> ChatNest 有对应的使用记录</label>
+          </div>
+        </div>
+        <div id="connection-result-panel" class="hidden">
+          <dl class="verification-receipt">
+            <div><dt>CC Switch</dt><dd>已启用，检测连通</dd></div>
+            <div><dt>Codex</dt><dd>已收到测试回复</dd></div>
+            <div><dt>ChatNest</dt><dd>已核对本次请求的使用日志</dd></div>
+          </dl>
+          <p class="connection-hint">结果来自你的现场核对，助手没有读取 CC Switch 配置、Codex 会话或 ChatNest 日志。</p>
+        </div>
+        <p id="verification-status" class="status-line" role="status"></p>
+        <div id="verification-nav" class="connection-nav hidden" role="group" aria-label="验证导航">
+          <div class="connection-nav-secondary">
+            <button id="verification-back" type="button" class="secondary">返回导入</button>
+            <button id="verification-open-ccswitch" type="button" class="secondary">打开 CC Switch</button>
+          </div>
+          <button id="verification-next" type="button" class="primary">下一步：测试 Codex</button>
+        </div>
         <div id="import-actions" class="import-actions"></div>
-        <div id="import-status" class="status-line"></div>
-        <div class="actions"><button id="open-ccswitch-button" class="secondary" type="button">打开 CC Switch</button><button id="health-button" class="secondary" type="button">查看验证方法</button><button id="restart-button" class="link-button" type="button">重新开始</button></div>
-        <div id="health-status" class="status-line"></div>
+        <div id="import-status" class="status-line" role="status"></div>
+        <div id="generic-done-actions" class="actions"><button id="open-ccswitch-button" class="secondary" type="button">打开 CC Switch</button><button id="health-button" class="secondary" type="button">查看验证方法</button><button id="restart-button" class="link-button" type="button">重新开始</button></div>
+        <div id="health-status" class="status-line" role="status"></div>
       </section>
       <footer>程序不会保存你的登录密码。备用方式的密钥只在本次助手运行中使用；如果泄露，请立即在中转站撤销并重新创建。</footer>
     </main>
+    <dialog id="guide-photo-viewer" aria-labelledby="guide-photo-title">
+      <div class="guide-viewer-header"><h2 id="guide-photo-title">实拍参考</h2><form method="dialog"><button class="secondary" type="submit" autofocus>关闭</button></form></div>
+      <img alt="" />
+      <p>实拍仅供参考，请在浏览器或 CC Switch 中操作。</p>
+    </dialog>
     <script src="./flow-state.js"></script>
+    <script src="./install-state.js"></script>
     <script src="./renderer.js"></script>
   </body>
 </html>

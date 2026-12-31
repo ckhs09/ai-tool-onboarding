@@ -4,7 +4,7 @@ const { verifyTool, expandWindowsEnvironment, windowsCandidates, extractWindowsI
 
 test('verifies CC Switch from a detected desktop application without invoking a CLI', async () => {
   const result = await verifyTool('ccswitch', {
-    tools: { ccswitch: { found: true, path: 'C:\\Program Files\\CC Switch\\CCSwitch.exe' } },
+    tools: { ccswitch: { found: true, path: 'C:\\Program Files\\CC Switch\\CCSwitch.exe', protocolRegistered: true, protocolMatches: true } },
   });
   assert.equal(result.ok, true);
   assert.equal(result.version, null);
@@ -42,6 +42,14 @@ test('reads CC Switch install location from Windows uninstall registry', () => {
   assert.equal(extractWindowsInstalledPaths(output).includes('D:\\1010\\cc-switch.exe'), true);
 });
 
+
+test('does not treat an unknown CC Switch protocol as ready', async () => {
+  const result = await verifyTool('ccswitch', {
+    tools: { ccswitch: { found: true, path: 'C:\\Program Files\\CC Switch\\CCSwitch.exe' } },
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /无法确认/);
+});
 
 test('fails CC Switch verification when its deep-link protocol is known to be missing', async () => {
   const result = await verifyTool('ccswitch', {
