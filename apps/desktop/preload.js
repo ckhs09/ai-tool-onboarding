@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('onboarding', {
   getConfig: () => ipcRenderer.invoke('app:get-config'),
+  setProvider: (baseUrl) => ipcRenderer.invoke('app:set-provider', baseUrl),
   detectEnvironment: () => ipcRenderer.invoke('app:detect-environment'),
   buildPlan: (selectedTools) => ipcRenderer.invoke('app:build-plan', selectedTools),
   getProviderStatus: () => ipcRenderer.invoke('app:provider-status'),

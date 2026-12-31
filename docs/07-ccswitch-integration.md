@@ -6,7 +6,7 @@ CC Switch 是用户本地的 AI 工具与供应商配置管理器。接入助手
 
 ## 2. MVP 流程
 
-主流程复用 New API 自带的 CC Switch 导入：助手安装 CC Switch 并打开 New API 密钥页；用户在 New API 页面点击对应密钥旁的“CC Switch”，在 CC Switch 中确认后回到助手逐项勾选。助手不写入 CC Switch 私有数据，也不自动设为默认配置或读取导入结果。备用流程仅在用户已有 API Key 且主动展开时，生成 `ccswitch://v1/import` 请求。
+主流程复用 AI 服务网站（默认是 New API）自带的 CC Switch 导入：助手先解释网站和账号，再打开密钥页面；用户创建使用凭证，点击对应密钥旁的“CC Switch”，在 CC Switch 中确认后回到助手点击一个总体确认按钮。助手不写入 CC Switch 私有数据，也不自动设为默认配置或读取导入结果。备用流程仅在用户已有 API Key 且主动展开时，生成 `ccswitch://v1/import` 请求。
 
 ## 3. 兼容策略
 

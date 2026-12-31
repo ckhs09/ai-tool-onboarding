@@ -11,12 +11,46 @@ const {
 const { NewApiAdapter } = require('../../packages/providers/new-api/adapter');
 
 let mainWindow;
+let runtimeSiteConfig = null;
 const installControllers = new Map();
 const projectRoot = path.resolve(__dirname, '../..');
 
 function getSiteConfig() {
   const userConfigPath = path.join(app.getPath('userData'), 'site.json');
-  return loadSiteConfig(projectRoot, { userConfigPath, requireRealSite: app.isPackaged, requireSecureTransport: app.isPackaged });
+  const baseConfig = loadSiteConfig(projectRoot, { userConfigPath, requireRealSite: app.isPackaged, requireSecureTransport: app.isPackaged });
+  if (!runtimeSiteConfig) return baseConfig;
+  return {
+    ...baseConfig,
+    ...runtimeSiteConfig,
+    brand: { ...baseConfig.brand, ...runtimeSiteConfig.brand },
+    provider: { ...baseConfig.provider, ...runtimeSiteConfig.provider },
+    onboarding: { ...baseConfig.onboarding, ...runtimeSiteConfig.onboarding },
+  };
+}
+
+function normalizeProviderUrl(value) {
+  if (typeof value !== 'string' || value.trim().length === 0) throw new Error('请填写 AI 服务网站地址。');
+  let url;
+  try { url = new URL(value.trim()); } catch { throw new Error('网址格式不对，请填写完整网址，例如 https://api.example.com'); }
+  if (!['http:', 'https:'].includes(url.protocol) || !url.hostname) throw new Error('只支持 http:// 或 https:// 开头的网址。');
+  const loopback = ['localhost', '127.0.0.1', '::1'].includes(url.hostname);
+  if (app.isPackaged && url.protocol !== 'https:' && !loopback) throw new Error('正式版本只接受 HTTPS 网址。');
+  url.search = '';
+  url.hash = '';
+  return url.toString().replace(/\/$/, '');
+}
+
+function buildRuntimeSiteConfig(rawUrl) {
+  const baseUrl = normalizeProviderUrl(rawUrl);
+  const parsed = new URL(baseUrl);
+  const name = parsed.hostname;
+  const pathFor = (suffix) => `${baseUrl}${suffix}`;
+  const baseConfig = getSiteConfig();
+  return {
+    brand: { name, website: baseUrl, support: baseUrl },
+    provider: { type: 'new-api', baseUrl, modelsPath: '/v1/models', defaultModels: baseConfig.provider.defaultModels || {} },
+    onboarding: { registerUrl: pathFor('/sign-up'), loginUrl: pathFor('/sign-in'), keysUrl: pathFor('/keys'), tutorialUrl: '' },
+  };
 }
 
 function normalizeSelectedTools(value) {
@@ -92,6 +126,16 @@ function createWindow() {
   });
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
+
+ipcMain.handle('app:set-provider', (_event, rawUrl) => {
+  runtimeSiteConfig = buildRuntimeSiteConfig(rawUrl);
+  const config = getSiteConfig();
+  return {
+    brand: config.brand,
+    provider: { type: config.provider.type, baseUrl: config.provider.baseUrl, modelsPath: config.provider.modelsPath, defaultModels: config.provider.defaultModels },
+    onboarding: config.onboarding,
+  };
+});
 
 ipcMain.handle('app:get-config', () => {
   const config = getSiteConfig();

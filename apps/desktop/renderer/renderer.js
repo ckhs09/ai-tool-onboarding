@@ -1,22 +1,94 @@
-const steps = ['welcome', 'tools', 'connection', 'checking', 'plan', 'done'];
+const steps = ['welcome', 'connection', 'checking', 'plan', 'done'];
 let selectedTools = [];
 let apiKey = '';
 let connectionResult = null;
 let installerStatuses = new Map();
 let selectedModels = {};
 let siteConfig = null;
+let activeSiteConfig = null;
 let importStates = new Map();
 let installationRunning = false;
 let cancellationRequested = false;
 let manualCredentialMode = false;
 let providerPageOpened = false;
 let officialImportConfirmed = false;
-let officialChecklist = new Map();
 let flowState = null;
 let manualApiKeyFallbackEnabled = true;
 
 function showStep(name) {
   for (const step of steps) document.querySelector(`[data-step="${step}"]`).classList.toggle('hidden', step !== name);
+}
+
+function showConnectionStage(stage) {
+  for (const name of ['provider', 'account', 'key', 'import']) {
+    document.getElementById(`${name}-stage`)?.classList.toggle('hidden', name !== stage);
+  }
+}
+
+function resetConnectionGuide() {
+  showConnectionStage('provider');
+  document.getElementById('provider-stage')?.classList.remove('hidden');
+  document.getElementById('account-stage')?.classList.add('hidden');
+  const readyButton = document.getElementById('account-ready-button');
+  if (readyButton) {
+    readyButton.hidden = true;
+    readyButton.textContent = '我已注册或登录，下一步';
+  }
+  const returnButton = document.getElementById('return-from-provider-button');
+  if (returnButton) returnButton.hidden = true;
+  const keyReadyButton = document.getElementById('key-ready-button');
+  if (keyReadyButton) keyReadyButton.hidden = true;
+}
+
+function providerDisplayName() {
+  return activeSiteConfig?.brand?.name || siteConfig?.brand?.name || 'AI 服务网站';
+}
+
+function providerBaseUrl() {
+  return activeSiteConfig?.provider?.baseUrl || siteConfig?.provider?.baseUrl || '';
+}
+
+function renderProviderPreview() {
+  const input = document.getElementById('provider-url');
+  const preview = document.getElementById('provider-preview');
+  if (!input || !preview) return;
+  try {
+    const url = new URL(input.value.trim());
+    preview.textContent = `将使用：${url.hostname}`;
+    preview.className = 'provider-preview valid';
+  } catch {
+    preview.textContent = '请输入以 http:// 或 https:// 开头的网址';
+    preview.className = 'provider-preview invalid';
+  }
+}
+
+async function useProviderSite() {
+  const input = document.getElementById('provider-url');
+  const status = document.getElementById('connection-status');
+  const raw = input?.value.trim() || '';
+  let url;
+  try {
+    url = new URL(raw);
+    if (!['http:', 'https:'].includes(url.protocol) || !url.hostname) throw new Error();
+  } catch {
+    status.textContent = '网址格式不对，请填写完整网址，例如 https://api.example.com';
+    status.className = 'status-line error';
+    input?.focus();
+    return false;
+  }
+  try {
+    const selected = await window.onboarding.setProvider(raw);
+    activeSiteConfig = { ...siteConfig, ...selected, brand: { ...siteConfig.brand, ...selected.brand }, provider: { ...siteConfig.provider, ...selected.provider }, onboarding: { ...siteConfig.onboarding, ...selected.onboarding } };
+    document.getElementById('provider-stage')?.classList.add('hidden');
+    document.getElementById('account-stage')?.classList.remove('hidden');
+    status.textContent = `已选择 ${providerDisplayName()}。现在先注册或登录。`;
+    status.className = 'status-line';
+    return true;
+  } catch (error) {
+    status.textContent = error.message || '这个网址无法使用，请检查后重试。';
+    status.className = 'status-line error';
+    return false;
+  }
 }
 
 function statusLabel(status) {
@@ -149,63 +221,36 @@ function renderSelectedToolsSummary() {
   const text = document.createElement('span');
   text.textContent = names.join('、');
   const hint = document.createElement('small');
-  hint.textContent = '在 New API 页面中，每个工具分别点击一次“CC Switch”并确认。';
+  hint.textContent = '稍后在 AI 服务网站中分别点击每个工具旁的“CC Switch”。';
   container.append(heading, text, hint);
 }
 
-function updateOfficialConfirmButton() {
-  const button = document.getElementById('confirm-import-button');
-  if (!button) return;
-  const complete = flowState ? window.onboardingFlow.canConfirmOfficial(flowState) : false;
-  button.disabled = !complete;
-  button.title = complete ? '' : '请先打开密钥页面，为每个工具完成导入并勾选确认';
-}
-
 function updateOfficialChecklistState() {
-  const checkboxes = document.querySelectorAll('#official-checklist input[type="checkbox"]');
-  const keysPageOpened = Boolean(flowState?.keysPageOpened);
-  for (const checkbox of checkboxes) checkbox.disabled = !keysPageOpened;
-  const note = document.getElementById('official-checklist-note');
-  if (note) note.textContent = keysPageOpened
-    ? '完成一个工具后，勾选对应项目；多个工具需要分别完成。'
-    : '请先打开中转站的密钥页面，注册、登录或查看教程本身都不能完成导入。';
-  updateOfficialConfirmButton();
+  const returnButton = document.getElementById('return-from-provider-button');
+  if (!returnButton) return;
+  returnButton.disabled = !providerPageOpened;
+  returnButton.title = providerPageOpened ? '' : '先打开网站并完成创建与导入';
+  const reopenButton = document.getElementById('reopen-keys-button');
+  if (reopenButton) reopenButton.textContent = providerPageOpened ? '再次打开网站密钥页面' : '打开网站密钥页面';
 }
 
 function renderOfficialChecklist() {
-  const container = document.getElementById('official-checklist');
-  const confirmButton = document.getElementById('confirm-import-button');
-  if (!container || !confirmButton) return;
-  container.replaceChildren();
-  const returnButton = document.getElementById('return-from-provider-button');
-  if (returnButton) returnButton.hidden = true;
-  const officialButtonLabel = document.querySelector('#official-import-button strong');
-  if (officialButtonLabel) officialButtonLabel.textContent = '打开中转站密钥页';
-  officialChecklist = new Map(Object.entries(flowState?.checklist || Object.fromEntries(selectedTools.map((tool) => [appIdForTool(tool), false]))));
-  const note = document.createElement('p');
-  note.id = 'official-checklist-note';
-  note.className = 'import-note';
-  container.appendChild(note);
-  for (const tool of selectedTools) {
-    const appId = appIdForTool(tool);
-    const label = document.createElement('label');
-    label.className = 'official-check-item';
-    const checkbox = document.createElement('input');
-    checkbox.type = 'checkbox';
-    checkbox.dataset.appId = appId;
-    const text = document.createElement('span');
-    text.textContent = `${tool === 'codex' ? 'Codex' : 'Claude Code'}：我已在 CC Switch 中确认导入`;
-    checkbox.addEventListener('change', () => {
-      if (flowState) window.onboardingFlow.markOfficialTool(flowState, appId, checkbox.checked);
-      officialChecklist.set(appId, checkbox.checked);
-      updateOfficialConfirmButton();
-    });
-    label.append(checkbox, text);
-    container.appendChild(label);
+  const status = document.getElementById('official-checklist-status');
+  if (!status) return;
+  const officialButton = document.getElementById('official-import-button');
+  if (officialButton) {
+    officialButton.textContent = '再次打开密钥页面';
+    officialButton.classList.remove('primary');
+    officialButton.classList.add('secondary');
   }
+  const keyReadyButton = document.getElementById('key-ready-button');
+  if (keyReadyButton && !keyReadyButton.hidden) {
+    keyReadyButton.classList.remove('secondary');
+    keyReadyButton.classList.add('primary');
+  }
+  status.textContent = `当前网站：${providerDisplayName()}。请按下面的 4 步完成；助手不会替你点击网站或确认 CC Switch。`;
   updateOfficialChecklistState();
 }
-
 function updateManualImportCompletion() {
   const complete = selectedTools.length > 0 && selectedTools.every((tool) => importStates.get(appIdForTool(tool)) === 'confirmed');
   const heading = document.querySelector('[data-step=\"done\"] h2');
@@ -307,7 +352,7 @@ async function openProviderPage(page, statusElement, message) {
   try {
     await window.onboarding.openProviderPage(page);
     statusElement.textContent = message;
-    statusElement.className = 'status-line success';
+    statusElement.className = 'status-line';
     return true;
   } catch (error) {
     statusElement.textContent = error.message || '无法打开中转站页面。';
@@ -319,13 +364,14 @@ async function openProviderPage(page, statusElement, message) {
 function explainCredentialError(error) {
   const raw = error?.message || '验证失败，请重试。';
   if (/401|403|unauthorized|forbidden|invalid|密钥|api key/i.test(raw)) {
-    return '这个接入密钥无法使用。请回到中转站的“密钥 / API Keys”页面重新创建并复制；不要粘贴登录密码。';
+    return '这个使用凭证无法使用。请回到 AI 服务网站的“密钥 / API Keys”页面重新创建；不要粘贴登录密码。';
   }
   return raw;
 }
 
 async function boot() {
   siteConfig = await window.onboarding.getConfig();
+  activeSiteConfig = siteConfig;
   const config = siteConfig;
   manualApiKeyFallbackEnabled = config.features?.manualApiKeyFallback !== false;
   document.getElementById('brand-name').textContent = config.brand.name || 'AI 工具接入助手';
@@ -351,13 +397,10 @@ async function boot() {
     const status = document.getElementById('installation-status');
     if (progress.percent != null) status.textContent = `正在下载 ${progress.toolId}：${progress.percent}%`;
   });
-
-  document.getElementById('start-button').addEventListener('click', () => showStep('tools'));
-  document.getElementById('back-to-welcome').addEventListener('click', () => showStep('welcome'));
   document.getElementById('back-to-checking').addEventListener('click', () => showStep('checking'));
   document.getElementById('back-to-connection').addEventListener('click', () => showStep('connection'));
   document.getElementById('back-to-plan').addEventListener('click', () => showStep('plan'));
-  document.getElementById('continue-button').addEventListener('click', async () => {
+  document.getElementById('start-button').addEventListener('click', async () => {
     selectedTools = [...document.querySelectorAll('.tool-option input:checked')].map((input) => input.value);
     if (selectedTools.length === 0) {
       alert('请至少选择一个工具。');
@@ -371,67 +414,103 @@ async function boot() {
     showStep('checking');
     document.getElementById('environment').textContent = '正在检查，请稍候…';
     renderEnvironment(await window.onboarding.detectEnvironment());
-    document.getElementById('model-selection').textContent = '模型由 New API 官方导入页面选择，暂时不需要在这里填写。';
+    document.getElementById('model-selection').textContent = '模型由 AI 服务网站的官方导入页面选择，暂时不需要在这里填写。';
   });
 
   const connectionStatus = document.getElementById('connection-status');
   const returnFromProviderButton = document.getElementById('return-from-provider-button');
-  document.getElementById('official-import-button').addEventListener('click', async () => {
+  const keyReadyButton = document.getElementById('key-ready-button');
+  const accountReadyButton = document.getElementById('account-ready-button');
+  resetConnectionGuide();
+
+  async function openAccountPage(kind) {
+    const label = kind === 'register' ? '注册' : '登录';
+    const opened = await openProviderPage(`${kind}Url`, connectionStatus, `${label}页面已打开。完成后回到这个助手，点击“我已注册或登录，下一步”。`);
+    if (opened) {
+      accountReadyButton.hidden = false;
+      accountReadyButton.textContent = `我已完成${label}，下一步创建使用凭证`;
+    }
+  }
+
+  const providerInput = document.getElementById('provider-url');
+  providerInput.value = config.brand.website || config.provider.baseUrl || '';
+  providerInput.addEventListener('input', renderProviderPreview);
+  document.getElementById('provider-use-button').addEventListener('click', useProviderSite);
+  renderProviderPreview();
+  document.getElementById('register-button').addEventListener('click', () => openAccountPage('register'));
+  document.getElementById('login-button').addEventListener('click', () => openAccountPage('login'));
+  accountReadyButton.addEventListener('click', () => {
+    accountReadyButton.hidden = true;
+    connectionStatus.textContent = '下一步：打开网站的“密钥 / API Keys”页面，创建一条使用凭证。';
+    connectionStatus.className = 'status-line';
+    showConnectionStage('key');
+  });
+
+  async function openKeysPage() {
     if (!flowState) return;
     clearManualCredentials();
     window.onboardingFlow.setMode(flowState, 'official');
-    const opened = await openProviderPage('keysUrl', connectionStatus, '中转站密钥页已打开。请在网页中完成导入；完成后回到这个窗口。');
+    const wasImportStage = !document.getElementById('import-stage')?.classList.contains('hidden');
+    const opened = await openProviderPage('keysUrl', connectionStatus, `已打开 ${providerDisplayName()}。请切换到浏览器，先检查余额，再创建 API Key，并点击这条 Key 旁边的 CC Switch。完成后回到这里。`);
     if (opened) {
       providerPageOpened = true;
-      returnFromProviderButton.hidden = false;
-      document.querySelector('#official-import-button strong').textContent = '重新打开中转站密钥页';
+      if (wasImportStage) {
+        showConnectionStage('import');
+        returnFromProviderButton.hidden = false;
+      } else {
+        showConnectionStage('key');
+        keyReadyButton.hidden = false;
+      }
+      renderOfficialChecklist();
       updateOfficialChecklistState();
     }
+  }
+
+  document.getElementById('official-import-button').addEventListener('click', openKeysPage);
+  document.getElementById('reopen-keys-button').addEventListener('click', openKeysPage);
+  keyReadyButton.addEventListener('click', () => {
+    if (!providerPageOpened) return;
+    showConnectionStage('import');
+    returnFromProviderButton.hidden = false;
+    renderOfficialChecklist();
+    updateOfficialChecklistState();
+    connectionStatus.textContent = '现在请确认 CC Switch 中已经出现这条连接配置，然后回到这里。';
+    connectionStatus.className = 'status-line';
   });
   returnFromProviderButton.addEventListener('click', () => {
-    if (!flowState || !providerPageOpened) return;
+    if (!flowState || !providerPageOpened || flowState.mode !== 'official') return;
     window.onboardingFlow.setPage(flowState, 'keysUrl');
-    returnFromProviderButton.hidden = true;
-    connectionStatus.textContent = '现在可以逐项确认：每个工具都要在 CC Switch 中完成导入后再勾选。';
-    connectionStatus.className = 'status-line';
-    updateOfficialChecklistState();
-  });
-  document.getElementById('confirm-import-button').addEventListener('click', () => {
-    if (!flowState || !window.onboardingFlow.canConfirmOfficial(flowState)) {
-      connectionStatus.textContent = '请先打开中转站密钥页面，为每个选中的工具完成 CC Switch 导入并勾选确认。';
+    const returned = window.onboardingFlow.markReturnedFromProvider(flowState);
+    const acknowledged = returned && window.onboardingFlow.acknowledgeOfficialImport(flowState);
+    if (!acknowledged || !window.onboardingFlow.canConfirmOfficial(flowState)) {
+      connectionStatus.textContent = '请先完成网站和 CC Switch 中的步骤，再回来点击确认。';
       connectionStatus.className = 'status-line error';
       return;
     }
     officialImportConfirmed = true;
-    document.getElementById('health-button').textContent = '查看验证方法';
-    document.getElementById('import-status').textContent = '已记录你的确认。助手不会读取 CC Switch 内部配置，请在工具里发送一条消息完成最终验证。';
-    document.getElementById('import-status').className = 'status-line success';
+    document.getElementById('import-status').textContent = '已记录你确认完成了网站和 CC Switch 中的操作。助手没有读取外部结果；下一步请在所选工具中发送一条消息。';
+    document.getElementById('import-status').className = 'status-line';
     showStep('done');
   });
-  document.getElementById('register-button').addEventListener('click', async () => {
-    await openProviderPage('registerUrl', connectionStatus, '注册页面已打开。注册完成后，请回到这个窗口，再点击“打开中转站密钥页”。');
-  });
-  document.getElementById('login-button').addEventListener('click', async () => {
-    await openProviderPage('loginUrl', connectionStatus, '登录页面已打开。登录后，请回到这个窗口，再点击“打开中转站密钥页”。');
-  });
-  document.getElementById('tutorial-button').addEventListener('click', () => openProviderPage('tutorialUrl', connectionStatus, '教程已打开。看完后请回到这个窗口，再点击“打开中转站密钥页”，不要直接勾选确认。'));
-
   document.getElementById('connect-button').addEventListener('click', async () => {
     if (!manualApiKeyFallbackEnabled) {
-      document.getElementById('connection-status').textContent = '当前站点未开放备用密钥方式，请使用中转站页面的官方 CC Switch 导入。';
+      document.getElementById('connection-status').textContent = '当前站点未开放备用方式，请使用 AI 服务网站里的官方 CC Switch 导入。';
       document.getElementById('connection-status').className = 'status-line error';
       return;
     }
     const input = document.getElementById('api-key');
     const status = document.getElementById('connection-status');
+    if (flowState) window.onboardingFlow.setMode(flowState, 'manual');
+    providerPageOpened = false;
+    returnFromProviderButton.hidden = true;
     apiKey = input.value.trim();
     if (!apiKey) {
-      status.textContent = '还没有粘贴接入密钥。先在上面的中转站页面创建一条，再粘贴到这里。';
+      status.textContent = '还没有粘贴使用凭证。先在 AI 服务网站创建一条，再粘贴到这里。';
       status.className = 'status-line error';
       input.focus();
       return;
     }
-    status.textContent = '正在验证接入密钥，请稍候…';
+    status.textContent = '正在验证使用凭证，请稍候…';
     status.className = 'status-line';
     try {
       connectionResult = await window.onboarding.validateApiKey(apiKey);
@@ -493,9 +572,9 @@ async function boot() {
         showStep('done');
       } else {
         renderSelectedToolsSummary();
-        renderOfficialChecklist();
-        connectionStatus.textContent = '电脑已经准备好。请打开中转站密钥页面，使用每条密钥右侧的 CC Switch 按钮导入。';
-        connectionStatus.className = 'status-line success';
+        resetConnectionGuide();
+        connectionStatus.textContent = '电脑已经准备好。下一步先注册或登录 AI 服务网站。';
+        connectionStatus.className = 'status-line';
         showStep('connection');
       }
     } catch (error) {
@@ -547,6 +626,9 @@ async function boot() {
   document.getElementById('restart-button').addEventListener('click', () => {
     document.querySelectorAll('.tool-option input').forEach((input) => { input.checked = false; });
     document.getElementById('api-key').value = '';
+    activeSiteConfig = siteConfig;
+    providerInput.value = siteConfig.brand.website || siteConfig.provider.baseUrl || '';
+    renderProviderPreview();
     document.getElementById('connection-status').textContent = '';
     document.getElementById('health-status').textContent = '';
     apiKey = '';
@@ -558,12 +640,19 @@ async function boot() {
     cancellationRequested = false;
     providerPageOpened = false;
     officialImportConfirmed = false;
-    officialChecklist = new Map();
     flowState = null;
     document.getElementById('official-checklist').replaceChildren();
     document.getElementById('return-from-provider-button').hidden = true;
-    document.querySelector('#official-import-button strong').textContent = '打开中转站密钥页';
-    document.getElementById('confirm-import-button').disabled = true;
+    document.getElementById('key-ready-button').hidden = true;
+    const officialImportButton = document.getElementById('official-import-button');
+    officialImportButton.textContent = '打开密钥页面（手动创建）';
+    officialImportButton.classList.remove('secondary');
+    officialImportButton.classList.add('primary');
+    const keyReadyButton = document.getElementById('key-ready-button');
+    keyReadyButton.classList.remove('primary');
+    keyReadyButton.classList.add('secondary');
+    document.getElementById('reopen-keys-button').textContent = '打开网站密钥页面';
+    resetConnectionGuide();
     document.getElementById('model-selection').replaceChildren();
     showStep('welcome');
   });

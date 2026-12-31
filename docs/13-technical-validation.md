@@ -2,6 +2,8 @@
 
 状态：进行中
 
+> 说明：本文件包含累积的历史验证记录。涉及旧版 UI、旧按钮或旧测试数量的段落均不能代表当前工作区的发布状态；当前状态以 `docs/16-windows-mvp-final-validation.md` 和 `RELEASE_NOTES.md` 为准。
+
 ## 已完成
 
 - Electron 桌面原型可以加载站点配置；
@@ -16,7 +18,7 @@
 - 安装完成后会重新检测 CC Switch、Codex、Claude Code，避免把“命令执行成功”误报为“工具可用”；完成页健康检查还会把 CC Switch 纳入必需项，避免工具装好但导入管理器缺失时误报成功；
 - Windows 安装后会合并刷新当前进程的用户/系统 PATH，避免 winget 安装完成但当前助手仍找不到命令；CC Switch 检测还会读取 Windows 卸载注册表中的 InstallLocation，因此不再假设它一定安装在 C: 盘；`winget` 缺失时会给出 App Installer 提示；MSI 返回 1641/3010（安装成功但需要重启）时不会被误报为失败；
 - 安装编排已抽成可测试的序列模块，验证 CC Switch 先于用户工具、失败停止后续任务、已安装组件跳过和镜像配置传递；
-- 45 个自动化测试、配置检查和文档检查通过；新增 New API `/v1`/路径前缀兼容、自定义模型路径和 CC Switch Windows 可执行文件名测试。
+- 当前自动化测试、配置检查和文档检查通过（当前测试总数以最新运行结果为准）；新增 New API `/v1`/路径前缀兼容、自定义模型路径和 CC Switch Windows 可执行文件名测试。
 
 ## 2026-12-30 实测证据
 
@@ -102,9 +104,9 @@ npm run validate:winget
 
 这证明当前 manifest 的包 ID 可以被 winget 解析；没有执行安装，因此仍不等于 Claude Code 已在本机安装成功。
 
-## Electron 运行时冒烟证据
+## 历史 Electron 运行时冒烟证据（旧版构建）
 
-通过 Electron remote debugging 读取了真实渲染页面，确认：
+以下是旧版构建的历史记录，不代表当前工作区已完成 Electron 运行验证。通过 Electron remote debugging 读取了当时的真实渲染页面，确认：
 
 ```text
 title: AI Tool Onboarding
@@ -164,9 +166,9 @@ tool choices: codex, claude-code
 
 
 
-## 2026-12-30 本机 UI 与打包复测
+## 历史本机 UI 与打包复测（旧版构建）
 
-在当前 Windows x64 开发机使用本地 OpenAI-compatible mock 服务（只返回测试模型，不代表真实中转站请求）完成了 Electron UI 链路：
+以下记录属于旧版构建的历史记录，不代表当前工作区的最终发布包。此前在当前 Windows x64 开发机使用本地 OpenAI-compatible mock 服务（只返回测试模型，不代表真实中转站请求）完成了 Electron UI 链路：
 
 ```text
 欢迎页 → 选择 Codex → 输入测试 Key → /v1/models 验证

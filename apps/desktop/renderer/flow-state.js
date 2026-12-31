@@ -8,13 +8,15 @@
       mode: 'official',
       selectedTools: tools,
       keysPageOpened: false,
-      checklist: Object.fromEntries(tools.map((tool) => [tool === 'claude-code' ? 'claude' : tool, false])),
+      returnedFromProvider: false,
+      officialImportAcknowledged: false,
       manualKeyValidated: false,
     };
   }
   function clearOfficialProgress(state) {
     state.keysPageOpened = false;
-    for (const key of Object.keys(state.checklist)) state.checklist[key] = false;
+    state.returnedFromProvider = false;
+    state.officialImportAcknowledged = false;
   }
   function setPage(state, page) {
     if (page === 'keysUrl') state.keysPageOpened = true;
@@ -33,17 +35,21 @@
     if (!valid) clearOfficialProgress(state);
     return state;
   }
-  function markOfficialTool(state, appId, checked) {
-    if (state.mode !== 'official' || !state.keysPageOpened || !(appId in state.checklist)) return false;
-    state.checklist[appId] = Boolean(checked);
+  function markReturnedFromProvider(state) {
+    if (state.mode !== 'official' || !state.keysPageOpened) return false;
+    state.returnedFromProvider = true;
+    return true;
+  }
+  function acknowledgeOfficialImport(state) {
+    if (state.mode !== 'official' || !state.returnedFromProvider) return false;
+    state.officialImportAcknowledged = true;
     return true;
   }
   function canConfirmOfficial(state) {
-    const values = Object.values(state.checklist);
-    return state.mode === 'official' && state.keysPageOpened && values.length > 0 && values.every(Boolean);
+    return state.mode === 'official' && state.returnedFromProvider && state.officialImportAcknowledged;
   }
   function canUseManualImport(state) {
     return state.mode === 'manual' && state.manualKeyValidated;
   }
-  return { createState, setPage, setMode, markManualValidation, markOfficialTool, canConfirmOfficial, canUseManualImport };
+  return { createState, setPage, setMode, markManualValidation, markReturnedFromProvider, acknowledgeOfficialImport, canConfirmOfficial, canUseManualImport };
 });

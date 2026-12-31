@@ -19,53 +19,71 @@
 
       <section class="card hero" data-step="welcome">
         <div class="hero-mark">✦</div>
-        <div>
-          <p class="eyebrow">第一次使用也没关系</p>
-          <h2>从注册到能用，按按钮一步一步来</h2>
-          <p class="muted">你不需要提前懂技术。我们先准备电脑，再带你打开中转站页面完成配置。</p>
-          <button id="start-button" class="primary" type="button">开始设置</button>
+        <div class="hero-content">
+          <p class="eyebrow">第一步 · 选择工具</p>
+          <h2>你想在电脑上用哪个 AI 工具？</h2>
+          <p class="muted">点选一个或多个。还没下载也没关系，后面会带你准备。</p>
+          <div class="tool-grid">
+            <label class="tool-option"><input type="checkbox" value="codex" /><span><strong>Codex</strong><small>OpenAI 的编程助手</small></span></label>
+            <label class="tool-option"><input type="checkbox" value="claude-code" /><span><strong>Claude Code</strong><small>Anthropic 的编程助手</small></span></label>
+          </div>
+          <div class="actions"><button id="start-button" class="primary" type="button">下一步：检查电脑</button></div>
         </div>
-      </section>
-
-      <section class="card hidden" data-step="tools">
-        <div class="step-title"><span class="step-number">选择工具</span><div><p class="eyebrow">第一步</p><h2>你想使用什么？</h2></div></div>
-        <p class="muted">不确定就先选一个。以后仍然可以打开 CC Switch，自由添加其他 AI 工具和其他中转站。</p>
-        <div class="tool-grid">
-          <label class="tool-option"><input type="checkbox" value="codex" /><span><strong>Codex</strong><small>AI 编程助手</small></span></label>
-          <label class="tool-option"><input type="checkbox" value="claude-code" /><span><strong>Claude Code</strong><small>终端 AI 编程助手</small></span></label>
-        </div>
-        <div class="actions"><button id="back-to-welcome" class="secondary" type="button">返回</button><button id="continue-button" class="primary" type="button">下一步</button></div>
       </section>
 
       <section class="card hidden" data-step="connection">
-        <div class="step-title"><span class="step-number">官方导入</span><div><p class="eyebrow">安装完成后</p><h2>在中转站完成配置</h2></div></div>
-        <p class="muted">电脑准备好后，只需要在中转站页面完成一次官方导入。我们不会读取你的密码、浏览器登录状态或 API Key。</p>
+        <div class="step-title"><span class="step-number">连接服务</span><div><p class="eyebrow">安装完成后</p><h2>先连接你的 AI 服务网站</h2></div></div>
+        <p class="muted">Codex 和 Claude Code 需要连接一个 AI 服务网站才能使用。这个网站也常被叫作“中转站”，负责提供账号和 AI 服务。<strong>CC Switch 是电脑上的配置管理工具，稍后会帮你把这条连接配置导入 Codex 或 Claude Code。</strong></p>
         <div id="selected-tools-summary" class="selected-tools-summary"></div>
-        <div id="official-checklist" class="official-checklist"></div>
-        <div class="auth-grid">
-          <button id="official-import-button" class="auth-choice auth-choice-primary" type="button"><strong>打开中转站密钥页</strong><small>没有账号也没关系，可以先注册或登录</small></button>
+
+        <div id="provider-stage" class="onboarding-stage">
+          <div class="guide-box explanation-box">
+            <strong>先选你要使用的网站</strong>
+            <p>这个网站也叫“中转站”，负责提供账号和 AI 服务。没有其他网站时，直接使用下面的默认网站；如果你已有自己的 AI 服务网站（New API），也可以改成它。</p>
+          </div>
+          <div class="provider-picker">
+            <label class="field-label" for="provider-url">AI 服务网站地址</label>
+            <input id="provider-url" class="text-input" type="url" autocomplete="url" spellcheck="false" placeholder="https://你的站点.example" />
+            <p class="field-help"><strong>默认已为你选择 ChatNest AI</strong>，不需要修改，直接点击“使用这个网站”即可。若要使用自己的站点，请填写网站首页地址，不是 API Key，也不是 /v1 接口地址。</p>
+            <div class="provider-picker-footer"><span id="provider-preview" class="provider-preview"></span><button id="provider-use-button" class="primary" type="button">使用这个网站</button></div>
+          </div>
         </div>
-        <div class="auth-secondary-links">
-          <button id="register-button" class="link-button" type="button">还没有账号？先注册</button>
-          <button id="login-button" class="link-button" type="button">已经有账号？先登录</button>
+
+        <div id="account-stage" class="onboarding-stage hidden">
+          <div class="stage-heading"><span class="stage-kicker">第 1 步</span><div><strong>注册或登录</strong><p>在刚才选的网站里注册新账号，或登录已有账号。</p></div></div>
+          <div class="auth-grid account-choice-grid">
+            <button id="register-button" class="auth-choice auth-choice-primary" type="button"><strong>我没有账号，去注册</strong><small>注册完成后回到这里</small></button>
+            <button id="login-button" class="auth-choice" type="button"><strong>我有账号，去登录</strong><small>登录完成后回到这里</small></button>
+          </div>
+          <button id="account-ready-button" class="primary" type="button" hidden>我已完成，下一步</button>
+          <p class="plain-help">登录密码只用于登录网站。下一步创建的 API Key 才是给 AI 工具使用的凭证。</p>
         </div>
-        <div class="guide-box">
-          <strong>打开页面后照着做</strong>
-          <ol><li>登录或注册后，进入“密钥 / API Keys”页面。</li><li>创建一条接入密钥，然后点击它右侧的“CC Switch”。</li><li>在 CC Switch 中选择并确认一个工具。</li><li>如果选择了多个工具，请为每个工具分别重复一次。</li><li>全部完成后回到这个窗口，点击“我已回到这里，继续确认”。</li></ol>
-          <button id="tutorial-button" class="link-button" type="button">查看图文教程</button>
+
+        <div id="key-stage" class="onboarding-stage hidden">
+          <div class="step-subtitle"><span class="mini-step">2</span><div><strong>创建 API Key</strong><p>登录后，在网站的“密钥 / API Keys”页面创建 API Key。它是给 AI 工具使用的密钥，不是登录密码。</p></div></div>
+          <div class="guide-box"><strong>先确认账号可以使用 AI</strong><p>API Key 只是给 AI 工具使用的通行证，不是余额。请先在网站的“余额 / 充值 / 套餐”页面确认有免费额度或可用余额；如果没有，请先充值或开通套餐，否则后面测试可能失败。</p></div>
+          <div class="guide-box key-meaning-box"><strong>API Key 是什么？</strong><p>它是一串给 Codex 或 Claude Code 使用的密钥。创建后不用复制给别人，也不是你的登录密码。</p></div>
+          <div class="guide-box"><strong>接下来只做这三件事</strong><ol><li>打开网站的密钥页面；</li><li>点击“创建密钥”或“新建 API Key”；</li><li>创建完成后，点击这条 API Key 旁的“CC Switch”。</li></ol></div>
+          <div class="official-import-box"><button id="official-import-button" class="primary" type="button">打开密钥页面（手动创建）</button><p class="import-note">网站会打开在浏览器中。请在浏览器里完成上面的步骤；你不需要复制或手动粘贴 API Key。</p><button id="key-ready-button" class="secondary" type="button" hidden>我已创建 API Key，并点击了 CC Switch</button></div>
         </div>
-        <div class="official-import-box">
-          <p class="import-note">下面的勾选只记录你的自我确认，助手无法读取 CC Switch 内部配置。请先完成上面的官方导入。</p>
-          <button id="return-from-provider-button" class="secondary" type="button" hidden>我已回到这里，继续确认</button>
-          <button id="confirm-import-button" class="primary" type="button" disabled>我已完成以上操作，继续验证</button>
+
+        <div id="import-stage" class="onboarding-stage hidden">
+          <div class="progress-path" aria-label="当前进度">1 注册或登录 <span>→</span> 2 创建 API Key <span>→</span> 3 点击 CC Switch <span>→</span> 4 回到这里</div>
+          <div class="task-card"><strong>现在请做这件事</strong><p>切换到刚才打开的网站，在你刚创建的那条 API Key 旁边点击“CC Switch”。</p></div>
+          <div class="step-subtitle"><span class="mini-step">3</span><div><strong>点击 CC Switch 导入</strong><p>API Key 是给 AI 工具使用的一串密钥；CC Switch 是电脑上的配置管理工具，负责把这条连接配置导入 Codex 或 Claude Code。</p></div></div>
+          <div id="official-checklist" class="official-checklist"><p id="official-checklist-status" class="import-note"></p><ol class="fixed-steps"><li><strong>创建 API Key</strong>：在网站的密钥页面点击“创建密钥”或“新建 API Key”。</li><li><strong>点击 CC Switch</strong>：在刚创建的那条 API Key 旁边点击“CC Switch”。</li><li><strong>在 CC Switch 中确认</strong>：如果弹出确认窗口，请确认导入，并确认 CC Switch 中出现这条连接。</li><li><strong>回到这里</strong>：完成后点击下面的按钮继续。</li></ol></div>
+          <div class="import-actions"><button id="reopen-keys-button" class="secondary" type="button">打开网站密钥页面</button><button id="return-from-provider-button" class="primary" type="button" hidden>我已在 CC Switch 中确认这条连接，查看测试方法</button></div>
+          <p class="import-note">本助手无法读取 CC Switch 是否成功，请确认 CC Switch 中已经出现这条连接配置，再点击上面的确认按钮。API Key 本身不包含余额，没有额度时测试仍会失败。</p>
         </div>
+
         <div id="connection-status" class="status-line"></div>
         <details class="manual-fallback">
-          <summary>我已经配置过，直接使用已有密钥</summary>
+          <summary>我已经配置过，不需要新手引导</summary>
           <div class="key-panel">
-            <div class="field-heading"><label class="field-label" for="api-key">已有接入密钥</label><span class="field-hint">只有已经创建过密钥时才使用这里</span></div>
-            <input id="api-key" class="text-input" type="password" autocomplete="off" placeholder="把已有密钥粘贴到这里" />
-            <div class="actions"><button id="connect-button" class="primary" type="button">检查密钥并继续配置</button></div>
+            <p class="plain-help">如果你已经在上面选择的网站创建过 API Key，可以直接粘贴。如果还没有，请关闭这里，按上面的步骤注册、登录并创建。</p>
+            <div class="field-heading"><label class="field-label" for="api-key">已有 API Key</label><span class="field-hint">不要粘贴登录密码</span></div>
+            <input id="api-key" class="text-input" type="password" autocomplete="off" placeholder="把当前网站创建的 API Key 粘贴到这里" />
+            <div class="actions"><button id="connect-button" class="primary" type="button">检查凭证并继续</button></div>
           </div>
         </details>
         <div class="actions"><button id="back-to-plan" class="secondary" type="button">返回安装步骤</button></div>
