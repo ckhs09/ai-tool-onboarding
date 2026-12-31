@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const crypto = require('node:crypto');
 const path = require('node:path');
 const os = require('node:os');
 const { packager } = require('@electron/packager');
@@ -18,6 +19,28 @@ function assertSafeSiteConfig(filePath) {
   for (const field of ['apikey', 'api_key', 'token', 'secret', 'privatekey', 'password']) {
     if (serialized.includes(`"${field}"`)) throw new Error(`Site config contains a forbidden secret field: ${field}`);
   }
+  const secretParam = /(?:^|[_-])(key|api[_-]?key|token|secret|password|auth)(?:$|[_-])/i;
+  const suspiciousSecret = /(?:^|\b)sk-[a-z0-9_-]{12,}/i;
+  function inspectValue(value, pathName) {
+    if (typeof value !== 'string') return;
+    if (suspiciousSecret.test(value)) throw new Error(`Site config contains a possible API key at ${pathName}.`);
+    if (!/^https?:\/\//i.test(value)) return;
+    let url;
+    try { url = new URL(value); } catch { return; }
+    if (url.username || url.password) throw new Error(`Site config URL contains credentials at ${pathName}.`);
+    for (const [key] of url.searchParams) {
+      if (secretParam.test(key)) throw new Error(`Site config URL contains a secret-like query parameter at ${pathName}.`);
+    }
+    if (url.hash && secretParam.test(url.hash.replace(/^#/, ''))) {
+      throw new Error(`Site config URL contains a secret-like fragment at ${pathName}.`);
+    }
+  }
+  function walk(value, pathName = 'config') {
+    if (typeof value === 'string') return inspectValue(value, pathName);
+    if (!value || typeof value !== 'object') return;
+    for (const [key, child] of Object.entries(value)) walk(child, pathName + '.' + key);
+  }
+  walk(config);
   if (!config?.provider?.baseUrl) throw new Error('A publish build requires provider.baseUrl.');
   let providerUrl;
   try { providerUrl = new URL(config.provider.baseUrl); } catch { throw new Error('provider.baseUrl is not a valid URL.'); }
@@ -31,6 +54,42 @@ function assertSafeSiteConfig(filePath) {
   return config;
 }
 
+function defaultElectronCacheRoot() {
+  if (process.env.ELECTRON_CACHE) return path.resolve(process.env.ELECTRON_CACHE);
+  if (process.platform === 'win32') {
+    return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'electron', 'Cache');
+  }
+  return path.join(os.homedir(), '.cache', 'electron');
+}
+
+function findCachedElectronZip(cacheRoot, fileName) {
+  if (!fs.existsSync(cacheRoot)) return null;
+  const direct = path.join(cacheRoot, fileName);
+  if (fs.existsSync(direct)) return direct;
+  for (const entry of fs.readdirSync(cacheRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const candidate = path.join(cacheRoot, entry.name, fileName);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+function sha256File(filePath) {
+  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+}
+
+function makeElectronDownloadOptions(electronVersion) {
+  const cacheRoot = defaultElectronCacheRoot();
+  const fileName = `electron-v${electronVersion}-win32-x64.zip`;
+  const cachedZip = findCachedElectronZip(cacheRoot, fileName);
+  const download = { cacheRoot };
+  if (cachedZip) {
+    download.checksums = { [fileName]: sha256File(cachedZip) };
+    console.log(`Using cached Electron artifact: ${cachedZip}`);
+  }
+  return download;
+}
+
 function resolveSiteConfigPath() {
   return process.env.SITE_CONFIG_FILE
     ? path.resolve(process.env.SITE_CONFIG_FILE)
@@ -42,6 +101,9 @@ async function main() {
     throw new Error('Windows packaging must run on Windows.');
   }
   const siteConfig = resolveSiteConfigPath();
+  const packageJson = require(path.join(projectRoot, 'package.json'));
+  const electronVersion = require('electron/package.json').version;
+  const downloadOptions = makeElectronDownloadOptions(electronVersion);
   if (!fs.existsSync(siteConfig)) {
     throw new Error(`Missing publish site config: ${siteConfig}. Set SITE_CONFIG_FILE or create config/site.local.json.`);
   }
@@ -55,7 +117,10 @@ async function main() {
     packaged = await packager({
       dir: projectRoot,
       name: appName,
-      appVersion: require(path.join(projectRoot, 'package.json')).version,
+      appVersion: packageJson.version,
+      electronVersion,
+      download: downloadOptions,
+      tmpdir: process.env.PACKAGER_TEMP ? path.resolve(process.env.PACKAGER_TEMP) : undefined,
       platform: 'win32',
       arch: 'x64',
       out: outputRoot,
@@ -70,6 +135,8 @@ async function main() {
         /^\\?\/dist(?:\\?\/|$)/,
         /^\\?\/tests(?:\\?\/|$)/,
         /^\\?\/docs(?:\\?\/|$)/,
+        /^\\?\/scripts(?:\\?\/|$)/,
+        /^\\?\/config(?:\\?\/|$)/,
         /^\\?\/\.git(?:\\?\/|$)/,
         /^\\?\/\.github(?:\\?\/|$)/,
         /^\\?\/config\/site\.local\.json$/,

@@ -113,13 +113,21 @@ ipcMain.handle('app:build-plan', (_event, selectedTools) => {
 
 ipcMain.handle('app:provider-status', () => getAdapter().adapter.describe());
 
+function assertManualApiKeyFallbackEnabled() {
+  if (getSiteConfig().features?.manualApiKeyFallback === false) {
+    throw new Error('当前站点未开放备用密钥方式，请使用中转站页面的官方 CC Switch 导入。');
+  }
+}
+
 ipcMain.handle('app:validate-api-key', async (_event, apiKey) => {
+  assertManualApiKeyFallbackEnabled();
   const { adapter } = getAdapter();
   const result = await adapter.validateApiKey(normalizeApiKey(apiKey));
   return { ok: result.ok, modelCount: result.models.length, models: result.models.slice(0, 100) };
 });
 
 ipcMain.handle('app:build-import-links', (_event, rawPayload) => {
+  assertManualApiKeyFallbackEnabled();
   const { apiKey, availableModels = [], selectedModels = {} } = normalizeIpcPayload(rawPayload);
   return getAdapter().adapter.buildCcswitchLinks({
     apiKey: normalizeApiKey(apiKey),
@@ -174,6 +182,7 @@ ipcMain.handle('app:open-ccswitch', async () => {
 });
 
 ipcMain.handle('app:open-ccswitch-import', async (_event, rawPayload) => {
+  assertManualApiKeyFallbackEnabled();
   const { appId, apiKey, model } = normalizeIpcPayload(rawPayload);
   if (!['codex', 'claude'].includes(appId)) throw new Error('不支持的工具导入类型。');
   const environment = await detectEnvironment();

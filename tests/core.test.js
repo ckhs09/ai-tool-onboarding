@@ -24,11 +24,8 @@ test('builds a novice-friendly installation plan', () => {
   const plan = buildPlan({ selectedTools: ['codex'], features: { ccswitch: true } });
   assert.deepEqual(plan.map((step) => step.id), [
     'preflight',
-    'provider-binding',
     'ccswitch',
     'codex',
-    'config-import',
-    'health-check',
   ]);
 });
 

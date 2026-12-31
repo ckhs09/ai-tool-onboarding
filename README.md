@@ -7,14 +7,14 @@
 让一个几乎没有技术经验、电脑上也没有预装 AI 工具的用户，通过以下流程完成使用准备：
 
 ```text
-下载接入助手 → 选择 Codex/Claude Code → 自动安装 CC Switch/工具 → 打开 New API 官方令牌页 → 用户使用官方 CC Switch 按钮导入 → 检查可用性
+下载接入助手 → 选择 Codex/Claude Code → 自动安装 CC Switch/工具 → 打开 New API 官方密钥页 → 用户使用官方 CC Switch 按钮导入 → 检查可用性
 ```
 
 项目不会把用户锁定在某一个中转站。New API 是第一方适配器和默认示例；CC Switch 会被自动安装并配置为用户可以继续自由使用的本地工具。
 
 ## 当前状态
 
-项目处于 **Windows 优先 MVP 技术验证阶段**。桌面流程、环境检测、CC Switch MSI 下载与 SHA-256 校验、Codex/Claude Code 安装任务和安装后检查已经建立。当前主流程复用 New API 自己的 CC Switch 官方导入：助手只负责安装环境和打开令牌页面，不读取用户密码、浏览器会话或 API Key；用户在 New API 页面创建密钥后，直接点击官方“CC Switch”按钮完成导入。手动 API Key 深链接只保留为兼容备用路径。
+项目处于 **Windows 优先 MVP 技术验证阶段**。桌面流程、环境检测、CC Switch MSI 下载与 SHA-256 校验、Codex/Claude Code 安装任务和安装后检查已经建立。当前主流程复用 New API 自己的 CC Switch 官方导入：助手只负责安装环境和打开密钥页面，不读取用户密码、浏览器会话或 API Key；用户在 New API 页面创建密钥后，直接点击官方“CC Switch”按钮完成导入。手动 API Key 深链接只保留为兼容备用路径。
 
 ## MVP 范围
 
@@ -24,7 +24,7 @@
 - Codex standalone 自动安装与配置
 - Claude Code 自动安装与配置
 - New API 导入配置复用
-- 安装完成后的连通性测试
+- 安装完成后的验证提示
 - 站长可通过配置文件修改域名、品牌和下载源
 
 ## 非目标
@@ -82,6 +82,7 @@ npm run pack:win
 - [安全政策](SECURITY.md)
 - [行为准则](CODE_OF_CONDUCT.md)
 - [变更记录](CHANGELOG.md)
+- [当前版本发布说明](RELEASE_NOTES.md)
 - [架构决策记录](docs/adr/0001-project-direction.md)
 
 ## 目录结构

@@ -12,6 +12,8 @@ let manualCredentialMode = false;
 let providerPageOpened = false;
 let officialImportConfirmed = false;
 let officialChecklist = new Map();
+let flowState = null;
+let manualApiKeyFallbackEnabled = true;
 
 function showStep(name) {
   for (const step of steps) document.querySelector(`[data-step="${step}"]`).classList.toggle('hidden', step !== name);
@@ -53,15 +55,13 @@ function updatePlanStatus(payload) {
 
 function renderEnvironment(environment) {
   const safe = environment || {};
-  const runtime = safe.runtime || {};
   const tools = safe.tools || {};
-  const rows = [
-    ['系统', `${safe.platformName || '未知系统'} · ${safe.arch || '未知架构'}`],
-    ['Node.js', runtime.nodeCommand?.found ? `已检测到 (${runtime.nodeCommand.path})` : '本流程不是必需项'],
-    ['CC Switch', tools.ccswitch?.found ? `已检测到 (${tools.ccswitch.path})` : '未检测到'],
-    ['Codex', tools.codex?.found ? `已检测到 (${tools.codex.path})` : '未检测到'],
-    ['Claude Code', tools['claude-code']?.found ? `已检测到 (${tools['claude-code'].path})` : '未检测到'],
-  ];
+  const selected = ['ccswitch', ...selectedTools.filter((toolId) => toolId !== 'ccswitch')];
+  const labels = { ccswitch: 'CC Switch', codex: 'Codex', 'claude-code': 'Claude Code' };
+  const rows = selected.map((toolId) => [
+    labels[toolId] || toolId,
+    tools[toolId]?.found ? '已经安装，会自动跳过' : '需要准备',
+  ]);
   const container = document.getElementById('environment');
   container.replaceChildren();
   for (const [labelText, valueText] of rows) {
@@ -146,8 +146,20 @@ function renderSelectedToolsSummary() {
 function updateOfficialConfirmButton() {
   const button = document.getElementById('confirm-import-button');
   if (!button) return;
-  const complete = officialChecklist.size > 0 && [...officialChecklist.values()].every(Boolean);
-  button.disabled = !providerPageOpened || !complete;
+  const complete = flowState ? window.onboardingFlow.canConfirmOfficial(flowState) : false;
+  button.disabled = !complete;
+  button.title = complete ? '' : '请先打开密钥页面，为每个工具完成导入并勾选确认';
+}
+
+function updateOfficialChecklistState() {
+  const checkboxes = document.querySelectorAll('#official-checklist input[type="checkbox"]');
+  const keysPageOpened = Boolean(flowState?.keysPageOpened);
+  for (const checkbox of checkboxes) checkbox.disabled = !keysPageOpened;
+  const note = document.getElementById('official-checklist-note');
+  if (note) note.textContent = keysPageOpened
+    ? '完成一个工具后，勾选对应项目；多个工具需要分别完成。'
+    : '请先打开中转站的密钥页面，注册、登录或查看教程本身都不能完成导入。';
+  updateOfficialConfirmButton();
 }
 
 function renderOfficialChecklist() {
@@ -155,7 +167,15 @@ function renderOfficialChecklist() {
   const confirmButton = document.getElementById('confirm-import-button');
   if (!container || !confirmButton) return;
   container.replaceChildren();
-  officialChecklist = new Map(selectedTools.map((tool) => [appIdForTool(tool), false]));
+  const returnButton = document.getElementById('return-from-provider-button');
+  if (returnButton) returnButton.hidden = true;
+  const officialButtonLabel = document.querySelector('#official-import-button strong');
+  if (officialButtonLabel) officialButtonLabel.textContent = '打开中转站密钥页';
+  officialChecklist = new Map(Object.entries(flowState?.checklist || Object.fromEntries(selectedTools.map((tool) => [appIdForTool(tool), false]))));
+  const note = document.createElement('p');
+  note.id = 'official-checklist-note';
+  note.className = 'import-note';
+  container.appendChild(note);
   for (const tool of selectedTools) {
     const appId = appIdForTool(tool);
     const label = document.createElement('label');
@@ -164,20 +184,37 @@ function renderOfficialChecklist() {
     checkbox.type = 'checkbox';
     checkbox.dataset.appId = appId;
     const text = document.createElement('span');
-    text.textContent = `${tool === 'codex' ? 'Codex' : 'Claude Code'} 已在 CC Switch 中确认导入`;
+    text.textContent = `${tool === 'codex' ? 'Codex' : 'Claude Code'}：我已在 CC Switch 中确认导入`;
     checkbox.addEventListener('change', () => {
+      if (flowState) window.onboardingFlow.markOfficialTool(flowState, appId, checkbox.checked);
       officialChecklist.set(appId, checkbox.checked);
       updateOfficialConfirmButton();
     });
     label.append(checkbox, text);
     container.appendChild(label);
   }
-  updateOfficialConfirmButton();
+  updateOfficialChecklistState();
+}
+
+function updateManualImportCompletion() {
+  const complete = selectedTools.length > 0 && selectedTools.every((tool) => importStates.get(appIdForTool(tool)) === 'confirmed');
+  const heading = document.querySelector('[data-step=\"done\"] h2');
+  const message = document.querySelector('[data-step=\"done\"] .muted');
+  if (!heading || !message) return complete;
+  if (complete) {
+    heading.textContent = '导入步骤已记录，请验证工具是否可用';
+    message.textContent = '助手无法读取 CC Switch 内部配置。请在你选择的工具中发送一条消息；收到回复后，说明配置基本可用。';
+  } else {
+    heading.textContent = '把已有密钥导入 CC Switch';
+    message.textContent = '电脑已经准备好。请为每个选中的工具点击下面的按钮，在 CC Switch 中确认导入；全部完成后再发送测试消息。';
+  }
+  return complete;
 }
 
 function renderImportActions() {
   const container = document.getElementById('import-actions');
   container.replaceChildren();
+  updateManualImportCompletion();
   const notice = document.createElement('p');
   notice.className = 'import-note';
   notice.textContent = 'CC Switch 一次只处理一个导入请求。接入密钥只交给本机 CC Switch 处理，请使用可撤销的密钥。';
@@ -185,7 +222,7 @@ function renderImportActions() {
 
   for (const tool of selectedTools) {
     const appId = appIdForTool(tool);
-    const label = tool === 'codex' ? '配置 Codex' : '配置 Claude Code';
+    const label = tool === 'codex' ? '开始导入 Codex' : '开始导入 Claude Code';
     const button = document.createElement('button');
     button.className = 'secondary import-button';
     button.type = 'button';
@@ -194,6 +231,7 @@ function renderImportActions() {
       const status = document.getElementById('import-status');
       if (importStates.get(appId) === 'opened') {
         importStates.set(appId, 'confirmed');
+        updateManualImportCompletion();
         button.textContent = '已确认导入';
         status.textContent = `${label} 已由你确认在 CC Switch 中完成导入。程序仍无法读取 CC Switch 内部配置。`;
         status.className = 'status-line';
@@ -224,7 +262,7 @@ function renderImportActions() {
 async function runHealthCheck() {
   const status = document.getElementById('health-status');
   if (!apiKey) {
-    status.textContent = '官方导入流程不会读取密钥。请在 CC Switch 和所选工具中发送一条消息，完成最终验证。';
+    status.textContent = '这是官方导入流程。请打开你选择的工具并发送一条消息；收到回复后，说明配置基本可用。助手无法代替工具完成真实请求。';
     status.className = 'status-line';
     return;
   }
@@ -279,6 +317,7 @@ function explainCredentialError(error) {
 async function boot() {
   siteConfig = await window.onboarding.getConfig();
   const config = siteConfig;
+  manualApiKeyFallbackEnabled = config.features?.manualApiKeyFallback !== false;
   document.getElementById('brand-name').textContent = config.brand.name || 'AI 工具接入助手';
   if (config.platform && !config.platform.supported) {
     const startButton = document.getElementById('start-button');
@@ -292,9 +331,9 @@ async function boot() {
   document.getElementById('support-button').addEventListener('click', () => window.onboarding.openSupport());
   if (config.features.codex === false) document.querySelector('input[value="codex"]')?.closest('.tool-option')?.remove();
   if (config.features.claudeCode === false) document.querySelector('input[value="claude-code"]')?.closest('.tool-option')?.remove();
-  if (config.features.manualApiKeyFallback === false) {
-    const hint = document.querySelector('.key-panel .field-hint');
-    if (hint) hint.textContent = '请联系站长开通站点绑定';
+  if (!manualApiKeyFallbackEnabled) {
+    const fallback = document.querySelector('.manual-fallback');
+    if (fallback) { fallback.hidden = true; fallback.open = false; }
   }
 
   window.onboarding.onInstallerStatus(updatePlanStatus);
@@ -306,6 +345,7 @@ async function boot() {
   document.getElementById('start-button').addEventListener('click', () => showStep('tools'));
   document.getElementById('back-to-welcome').addEventListener('click', () => showStep('welcome'));
   document.getElementById('back-to-checking').addEventListener('click', () => showStep('checking'));
+  document.getElementById('back-to-connection').addEventListener('click', () => showStep('connection'));
   document.getElementById('back-to-plan').addEventListener('click', () => showStep('plan'));
   document.getElementById('continue-button').addEventListener('click', async () => {
     selectedTools = [...document.querySelectorAll('.tool-option input:checked')].map((input) => input.value);
@@ -313,7 +353,11 @@ async function boot() {
       alert('请至少选择一个工具。');
       return;
     }
+    flowState = window.onboardingFlow.createState(selectedTools);
+    window.onboardingFlow.setMode(flowState, 'official');
     manualCredentialMode = false;
+    providerPageOpened = false;
+    officialImportConfirmed = false;
     showStep('checking');
     document.getElementById('environment').textContent = '正在检查，请稍候…';
     renderEnvironment(await window.onboarding.detectEnvironment());
@@ -321,35 +365,52 @@ async function boot() {
   });
 
   const connectionStatus = document.getElementById('connection-status');
+  const returnFromProviderButton = document.getElementById('return-from-provider-button');
   document.getElementById('official-import-button').addEventListener('click', async () => {
-    const opened = await openProviderPage('keysUrl', connectionStatus, '令牌页面已打开。创建密钥后，点击密钥右侧的“CC Switch”，选择工具并在 CC Switch 中确认。');
-    providerPageOpened = opened;
-    updateOfficialConfirmButton();
+    if (!flowState) return;
+    window.onboardingFlow.setMode(flowState, 'official');
+    const opened = await openProviderPage('keysUrl', connectionStatus, '中转站密钥页已打开。请在网页中完成导入；完成后回到这个窗口。');
+    if (opened) {
+      providerPageOpened = true;
+      returnFromProviderButton.hidden = false;
+      document.querySelector('#official-import-button strong').textContent = '重新打开中转站密钥页';
+      updateOfficialChecklistState();
+    }
+  });
+  returnFromProviderButton.addEventListener('click', () => {
+    if (!flowState || !providerPageOpened) return;
+    window.onboardingFlow.setPage(flowState, 'keysUrl');
+    returnFromProviderButton.hidden = true;
+    connectionStatus.textContent = '现在可以逐项确认：每个工具都要在 CC Switch 中完成导入后再勾选。';
+    connectionStatus.className = 'status-line';
+    updateOfficialChecklistState();
   });
   document.getElementById('confirm-import-button').addEventListener('click', () => {
-    if (!providerPageOpened) {
-      connectionStatus.textContent = '请先点击“打开中转站令牌页面”，完成 New API 官方导入后再回来。';
+    if (!flowState || !window.onboardingFlow.canConfirmOfficial(flowState)) {
+      connectionStatus.textContent = '请先打开中转站密钥页面，为每个选中的工具完成 CC Switch 导入并勾选确认。';
       connectionStatus.className = 'status-line error';
       return;
     }
     officialImportConfirmed = true;
-    document.getElementById('health-button').textContent = '我已发送测试消息';
+    document.getElementById('health-button').textContent = '查看验证方法';
     document.getElementById('import-status').textContent = '已记录你的确认。助手不会读取 CC Switch 内部配置，请在工具里发送一条消息完成最终验证。';
     document.getElementById('import-status').className = 'status-line success';
     showStep('done');
   });
   document.getElementById('register-button').addEventListener('click', async () => {
-    providerPageOpened = await openProviderPage('registerUrl', connectionStatus, '注册页面已打开。注册完成后，请进入“密钥 / API Keys”页面创建接入密钥。');
-    updateOfficialConfirmButton();
+    await openProviderPage('registerUrl', connectionStatus, '注册页面已打开。注册完成后，请回到这个窗口，再点击“打开中转站密钥页”。');
   });
   document.getElementById('login-button').addEventListener('click', async () => {
-    providerPageOpened = await openProviderPage('loginUrl', connectionStatus, '登录页面已打开。登录后请进入“密钥 / API Keys”页面创建接入密钥。');
-    updateOfficialConfirmButton();
+    await openProviderPage('loginUrl', connectionStatus, '登录页面已打开。登录后，请回到这个窗口，再点击“打开中转站密钥页”。');
   });
-  document.getElementById('tutorial-button').addEventListener('click', () => openProviderPage('tutorialUrl', connectionStatus, '图文教程已打开。看完后按教程在 New API 页面使用官方 CC Switch 导入。'));
+  document.getElementById('tutorial-button').addEventListener('click', () => openProviderPage('tutorialUrl', connectionStatus, '教程已打开。看完后请回到这个窗口，再点击“打开中转站密钥页”，不要直接勾选确认。'));
 
   document.getElementById('connect-button').addEventListener('click', async () => {
-    manualCredentialMode = true;
+    if (!manualApiKeyFallbackEnabled) {
+      document.getElementById('connection-status').textContent = '当前站点未开放备用密钥方式，请使用中转站页面的官方 CC Switch 导入。';
+      document.getElementById('connection-status').className = 'status-line error';
+      return;
+    }
     const input = document.getElementById('api-key');
     const status = document.getElementById('connection-status');
     apiKey = input.value.trim();
@@ -363,6 +424,8 @@ async function boot() {
     status.className = 'status-line';
     try {
       connectionResult = await window.onboarding.validateApiKey(apiKey);
+      flowState = window.onboardingFlow.markManualValidation(flowState || window.onboardingFlow.createState(selectedTools), true);
+      manualCredentialMode = true;
       status.textContent = `验证成功，当前账号可以使用 ${connectionResult.modelCount} 个模型。`;
       status.className = 'status-line success';
       showStep('checking');
@@ -371,13 +434,24 @@ async function boot() {
       selectedModels = {};
       renderModelSelection();
     } catch (error) {
+      apiKey = '';
+      input.value = '';
+      connectionResult = null;
+      selectedModels = {};
+      manualCredentialMode = false;
+      if (flowState) window.onboardingFlow.markManualValidation(flowState, false);
+      providerPageOpened = false;
       status.textContent = explainCredentialError(error);
       status.className = 'status-line error';
     }
   });
 
   document.getElementById('next-to-plan').addEventListener('click', async () => {
-    if (manualCredentialMode && !validateSelectedModels()) return;
+    if (flowState?.mode === 'manual' && !window.onboardingFlow.canUseManualImport(flowState)) {
+      alert('请先检查接入密钥，验证成功后才能继续。');
+      return;
+    }
+    if (flowState?.mode === 'manual' && !validateSelectedModels()) return;
     showStep('plan');
     installerStatuses = new Map();
     renderPlan(await window.onboarding.buildPlan(selectedTools));
@@ -402,13 +476,14 @@ async function boot() {
       cancelButton.disabled = true;
       installationRunning = false;
       cancellationRequested = false;
-      if (manualCredentialMode) {
+      if (flowState?.mode === 'manual' && window.onboardingFlow.canUseManualImport(flowState)) {
         renderImportActions();
+        updateManualImportCompletion();
         showStep('done');
       } else {
         renderSelectedToolsSummary();
         renderOfficialChecklist();
-        connectionStatus.textContent = '电脑已经准备好。请打开 New API 官方令牌页面，使用页面里的 CC Switch 按钮导入。';
+        connectionStatus.textContent = '电脑已经准备好。请打开中转站密钥页面，使用每条密钥右侧的 CC Switch 按钮导入。';
         connectionStatus.className = 'status-line success';
         showStep('connection');
       }
@@ -473,7 +548,10 @@ async function boot() {
     providerPageOpened = false;
     officialImportConfirmed = false;
     officialChecklist = new Map();
+    flowState = null;
     document.getElementById('official-checklist').replaceChildren();
+    document.getElementById('return-from-provider-button').hidden = true;
+    document.querySelector('#official-import-button strong').textContent = '打开中转站密钥页';
     document.getElementById('confirm-import-button').disabled = true;
     document.getElementById('model-selection').replaceChildren();
     showStep('welcome');

@@ -6,15 +6,15 @@
 
 ```text
 preflight
-→ provider-validation
 → ccswitch
-→ optional-node-runtime
 → selected-tools
-→ config-import
-→ health-check
+→ official-provider-import（用户在网页中完成）
+→ user-request-validation（用户在工具中完成）
 ```
 
-每个任务应具备：
+只有自动执行的任务进入安装计划；官方导入和真实请求验证是用户在外部页面/工具中完成的步骤，不伪装成自动任务。
+
+每个自动任务应具备：
 
 - `id`：稳定标识；
 - `status`：pending/running/succeeded/failed/cancelled；

@@ -94,3 +94,5 @@ footer { padding: 22px 4px 0; color: #8b93a6; font-size: 12px; }
 .official-checklist { display: grid; gap: 10px; margin-top: 16px; }
 .official-check-item { display: flex; align-items: center; gap: 10px; padding: 11px 13px; border: 1px solid #dfe4ef; border-radius: 10px; background: #fff; color: #28334b; }
 .official-check-item input { width: 17px; height: 17px; accent-color: #3156d9; }
+
+.auth-secondary-links { display: flex; flex-wrap: wrap; gap: 18px; margin: 0 0 18px; }

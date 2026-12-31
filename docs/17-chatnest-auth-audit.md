@@ -32,7 +32,7 @@ MVP 主流程直接复用 New API 的官方 CC Switch 导入：
 
 ```text
 助手先安装 CC Switch 和目标工具
-→ 打开 New API 令牌管理页
+→ 打开 New API 密钥管理页
 → 用户在站点完成注册/登录并创建 Key
 → 用户点击 New API 自带的 CC Switch 导入按钮
 → CC Switch 弹出确认，用户确认
