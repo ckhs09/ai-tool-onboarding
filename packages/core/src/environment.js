@@ -40,7 +40,7 @@ function windowsCandidates(toolId) {
     path.join(localAppData, 'AI Tool Onboarding', 'bin', 'codex.exe'),
     path.join(os.homedir(), '.local', 'bin', 'codex.exe'),
   ];
-  if (toolId === 'claude-code') return [path.join(npmBin, 'claude.cmd'), path.join(npmBin, 'claude-code.cmd')];
+  if (toolId === 'claude-code') return [path.join(localAppData, 'AI Tool Onboarding', 'bin', 'claude.exe'), path.join(npmBin, 'claude.cmd'), path.join(npmBin, 'claude-code.cmd')];
   if (toolId === 'node') return [path.join(programFiles, 'nodejs', 'node.exe'), path.join(programFiles, 'nodejs', 'node.cmd')];
   if (toolId === 'npm') return [path.join(programFiles, 'nodejs', 'npm.cmd'), path.join(programFiles, 'nodejs', 'npm.exe')];
   return [];

@@ -22,7 +22,7 @@
     if (/重启|reboot/i.test(message)) return '请保存文件并重启电脑，再打开助手重新检查。';
     if (/空间|磁盘|ENOSPC/i.test(message)) return '请查看提示的磁盘，确认可用空间后重新检查。';
     if (/sha-256|digest|hash|校验/i.test(message)) return '不要使用未通过校验的安装包。请重新检查，或按官方说明安装。';
-    if (/网络|download|fetch|timeout|下载|timed out/i.test(message)) return '先确认能打开官方发布页，再重新检查；也可按官方说明手动安装。';
+    if (/网络|download|fetch|timeout|下载|超时|timed out/i.test(message)) return '可以稍后重试：点「重新检查」，再点安装。也可以用下面的官方安装说明。';
     if (/权限|拒绝|eacces|eperm|1603|740/i.test(message)) return '请确认你有安装权限；受管理的电脑请联系管理员。';
     return '点「重新检查」查看当前状态。若仍失败，可按官方说明手动安装，或联系帮助。';
   }
@@ -70,7 +70,7 @@
         break;
       }
       case 'progress':
-        if (phase !== 'running' || state.rows.get(event.payload.toolId) !== 'running' || !Number.isFinite(event.payload.percent)) return false;
+        if (phase !== 'running' || state.rows.get(event.payload.toolId) !== 'running' || !(['metadata', 'pinned', 'connecting', 'downloading', 'extracting', 'installing'].includes(event.payload.phase) || Number.isFinite(event.payload.percent))) return false;
         state.progress = event.payload;
         break;
       case 'cancel':
@@ -109,12 +109,28 @@
     return true;
   }
 
+  function progressText(progress) {
+    if (!progress) return '正在安装，请不要关闭窗口…';
+    const name = labels[progress.toolId] || progress.toolId;
+    if (progress.phase === 'metadata') return `正在获取 ${name} 的安装包信息…`;
+    if (progress.phase === 'pinned') return `暂时无法获取最新版本，正在准备下载预先核对过的 ${name} 版本…`;
+    if (progress.phase === 'extracting') return `正在解包并检查 ${name}…`;
+    if (progress.phase === 'installing') return `${name} 已下载并核对，正在安装…`;
+    const backup = progress.sourceIndex > 0;
+    if (progress.phase === 'connecting') {
+      if (progress.attempt > 0) return `正在重试 ${name} 的${backup ? '备用' : ''}下载…`;
+      return backup ? `当前地址下载失败，正在尝试 ${name} 的备用地址…` : `正在连接 ${name} 的下载地址…`;
+    }
+    const suffix = Number.isFinite(progress.percent) ? `：${progress.percent}%` : '…';
+    return `正在${backup ? '从备用地址' : ''}下载 ${name}${suffix}`;
+  }
+
   function view(state) {
     const { phase, message, progress } = state;
     const running = pending.has(phase);
     const text = {
       idle: '', loading: '正在检查系统和所选工具…', loadFailed: `${message || '没能完成检查。'} ${recovery(message)}`, ready: '',
-      running: message || (progress ? `正在下载 ${labels[progress.toolId] || progress.toolId}：${progress.percent}%` : '正在安装，请不要关闭窗口…'),
+      running: message || progressText(progress),
       cancelling: '正在取消安装，请稍候…', cancelled: '安装已取消。可以重新检查，已通过的工具不会重复安装。',
       failed: `${message} ${recovery(message)}`, complete: '电脑已准备好。下一步是连接 AI 服务网站。',
     }[phase];

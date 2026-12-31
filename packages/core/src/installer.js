@@ -8,6 +8,8 @@ const { resolveLatestRelease, resolveLatestGitHubRelease } = require('../../tool
 const { resolveLatestCodexRelease, DEFAULT_RELEASE_API_URL: CODEX_RELEASE_API_URL } = require('../../tools/codex/release');
 const { downloadAndVerify } = require('./download');
 const { verifyTool } = require('./environment');
+const { pinned, backupUrls } = require('./release-fallback');
+const { claudePackage, installClaudePackage } = require('./claude-package');
 
 const execFileAsync = promisify(execFile);
 
@@ -44,11 +46,10 @@ const INSTALL_MANIFEST = {
   },
   'claude-code': {
     id: 'claude-code',
-    kind: 'winget',
-    executable: process.platform === 'win32' ? 'winget.exe' : 'winget',
-    args: ['install', '--id', 'Anthropic.ClaudeCode', '--exact', '--source', 'winget', '--disable-interactivity', '--accept-source-agreements', '--accept-package-agreements'],
+    kind: 'verified-archive',
+    version: claudePackage.version,
     verify: ['claude', '--version'],
-    note: 'Windows uses the declared winget package. If a station needs another source, replace this manifest in a fork rather than executing a remote script.',
+    note: 'Windows x64 uses Anthropic’s native package from official npm first, then a verified mirror. No Node.js, npm command, or WinGet required.',
   },
 };
 
@@ -249,28 +250,58 @@ async function verifyInstalled(toolId, options = {}) {
   return result;
 }
 
+async function resolveDownload(toolId, options, releaseApiUrl) {
+  const platform = options.platform || process.platform;
+  const arch = options.arch || process.arch;
+  const noOverride = !options.releaseApiUrl && !options.metadataUrl && !options.mirrorBaseUrl;
+  const fallback = noOverride && options.enablePublicFallback !== false && platform === 'win32' && arch === 'x64' ? pinned[toolId] : null;
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  const checkCancelled = () => { if (options.signal?.aborted) throw new Error('安装已取消。'); };
+  checkCancelled();
+  options.signal?.addEventListener('abort', cancel, { once: true });
+  const timer = setTimeout(cancel, options.metadataTimeoutMs ?? 12_000);
+  const fetchImpl = options.fetchImpl || globalThis.fetch;
+  try {
+    options.onProgress?.({ phase: 'metadata' });
+    const resolved = await resolveInstallManifest(toolId, {
+      ...options, platform, arch, releaseApiUrl: options.releaseApiUrl || releaseApiUrl,
+      fetchImpl: (url, init) => fetchImpl(url, { ...init, signal: controller.signal }),
+    });
+    checkCancelled();
+    if (!/^[a-f0-9]{64}$/i.test(resolved.digest || '')) throw new Error('缺少可核对的官方文件校验值。');
+    return resolved;
+  } catch (error) {
+    checkCancelled();
+    if (!fallback) throw new Error(`无法获取安装包信息：${controller.signal.aborted ? '连接超时' : error.message}`);
+    options.onProgress?.({ phase: 'pinned' });
+    return { ...INSTALL_MANIFEST[toolId], ...fallback, metadataFallback: true };
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener('abort', cancel);
+  }
+}
+
 async function executeInstall(toolId, options = {}) {
   const manifest = getInstallPlan([toolId])[0];
   if (toolId === 'ccswitch') {
-    const resolved = await resolveInstallManifest(toolId, {
-      platform: options.platform || process.platform,
-      arch: options.arch || process.arch,
-      ...options,
-      releaseApiUrl: options.releaseApiUrl || 'https://api.github.com/repos/farion1231/cc-switch/releases/latest',
-    });
+    const resolved = await resolveDownload(toolId, options, 'https://api.github.com/repos/farion1231/cc-switch/releases/latest');
     if (options.dryRun !== false) return { dryRun: true, manifest: resolved };
     const artifact = await downloadAndVerify({
       url: resolved.url,
       destinationDir: options.destinationDir,
       fileName: resolved.fileName || 'cc-switch-installer.msi',
       expectedSha256: resolved.digest,
-      fallbackUrls: options.fallbackUrls || [],
+      fallbackUrls: backupUrls(toolId, resolved.url, options.fallbackUrls || [], options),
       fetchImpl: options.fetchImpl,
       onProgress: options.onProgress,
       signal: options.signal,
       maxBytes: options.maxDownloadBytes,
+      idleTimeoutMs: options.idleTimeoutMs,
+      retryCount: options.retryCount,
     });
     if (options.installPackage === false) return { downloaded: true, artifact, manifest: resolved };
+    options.onProgress?.({ phase: 'installing' });
     if ((options.platform || process.platform) !== 'win32') throw new Error('CC Switch MSI installation is only implemented for Windows.');
     try {
       const installed = await runProcess({
@@ -289,25 +320,23 @@ async function executeInstall(toolId, options = {}) {
     }
   }
   if (toolId === 'codex') {
-    const resolved = await resolveInstallManifest(toolId, {
-      platform: options.platform || process.platform,
-      arch: options.arch || process.arch,
-      ...options,
-      releaseApiUrl: options.releaseApiUrl || CODEX_RELEASE_API_URL,
-    });
+    const resolved = await resolveDownload(toolId, options, CODEX_RELEASE_API_URL);
     if (options.dryRun !== false) return { dryRun: true, manifest: resolved };
     const artifact = await downloadAndVerify({
       url: resolved.url,
       destinationDir: options.destinationDir,
       fileName: resolved.fileName || 'codex.exe',
       expectedSha256: resolved.digest,
-      fallbackUrls: options.fallbackUrls || [],
+      fallbackUrls: backupUrls(toolId, resolved.url, options.fallbackUrls || [], options),
       fetchImpl: options.fetchImpl,
       onProgress: options.onProgress,
       signal: options.signal,
       maxBytes: options.maxDownloadBytes,
+      idleTimeoutMs: options.idleTimeoutMs,
+      retryCount: options.retryCount,
     });
     if (options.installPackage === false) return { downloaded: true, artifact, manifest: resolved };
+    options.onProgress?.({ phase: 'installing' });
     if ((options.platform || process.platform) !== 'win32') throw new Error('Codex standalone installation is only implemented for Windows in this MVP.');
     const installDir = options.installDir || getDefaultToolBinDir();
     try {
@@ -325,6 +354,15 @@ async function executeInstall(toolId, options = {}) {
       cleanupArtifact(artifact);
       throw error;
     }
+  }
+  if (toolId === 'claude-code') {
+    if (options.dryRun !== false) return { dryRun: true, manifest };
+    if ((options.platform || process.platform) !== 'win32' || (options.arch || process.arch) !== 'x64') {
+      throw new Error('Claude Code 自动安装目前只支持 Windows x64。');
+    }
+    return installClaudePackage({ ...options, installDir: options.installDir || getDefaultToolBinDir() }, {
+      runProcess, tarExecutable: windowsSystemExecutable('tar.exe'), installBinaryArtifact, verifyInstalled,
+    });
   }
   if (manifest.kind === 'download' || manifest.kind === 'release-binary') throw new Error(`${toolId} installer source is not configured yet`);
   if (options.dryRun !== false) return { dryRun: true, manifest };

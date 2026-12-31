@@ -34,13 +34,13 @@ test('scan errors and commands available only by file path do not authorize inst
   assert.equal(actionFor(review).kind, 'check');
 });
 
-test('low disk and missing WinGet show recovery without permitting automatic install', async () => {
+test('low disk and missing Windows archive support show recovery without permitting automatic install', async () => {
   const low = await checkInstallPrerequisites(['codex'], { platform, statfs: async () => ({ bavail: 1, bsize: 4096 }) });
   assert.equal(low.state, 'blocked');
   assert.match(low.detail, /释放空间/);
-  const noWinGet = await checkInstallPrerequisites(['claude-code'], { platform, statfs: async () => ({ bavail: 1048576, bsize: 4096 }), find: async () => ({ found: false }) });
-  assert.equal(noWinGet.state, 'blocked');
-  assert.match(noWinGet.detail, /应用安装程序/);
+  const noArchiveTool = await checkInstallPrerequisites(['claude-code'], { platform, statfs: async () => ({ bavail: 1048576, bsize: 4096 }), access: async () => { throw new Error('not found'); } });
+  assert.equal(noArchiveTool.state, 'blocked');
+  assert.match(noArchiveTool.detail, /解包工具/);
   assert.equal(actionFor({ computer: low, tools: { codex: { state: 'missing' } } }).kind, 'check');
 });
 

@@ -7,7 +7,7 @@ test('returns safe, explicit install manifests', () => {
   assert.equal(plan.length, 3);
   assert.equal(plan[0].status, 'release-resolver-ready');
   assert.equal(plan[1].kind, 'release-binary');
-  assert.equal(plan[2].kind, 'winget');
+  assert.equal(plan[2].kind, 'verified-archive');
 });
 
 test('does not execute install commands in dry-run mode', async () => {
@@ -111,4 +111,62 @@ test('rejects example.com and public HTTP publish configs', () => {
   fs.writeFileSync(disabled, JSON.stringify({ provider: { baseUrl: 'https://relay.example.com' }, features: { ccswitch: false } }));
   assert.throws(() => assertSafeSiteConfig(disabled), /requires CC Switch/);
   fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('uses pinned upstream metadata when GitHub release info times out', async () => {
+  const { pinned } = require('../packages/core/src/release-fallback');
+  const result = await executeInstall('codex', {
+    platform: 'win32', arch: 'x64', metadataTimeoutMs: 10,
+    fetchImpl: async (_url, { signal }) => new Promise((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    }),
+  });
+  assert.equal(result.manifest.metadataFallback, true);
+  assert.equal(result.manifest.url, pinned.codex.url);
+  assert.equal(result.manifest.digest, pinned.codex.digest);
+});
+
+test('tries the upstream binary first and rejects a tampered mirror download', async (t) => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const directory = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'onboarding-mirror-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const { pinned } = require('../packages/core/src/release-fallback');
+  const file = pinned.ccswitch;
+  const calls = [];
+  await assert.rejects(executeInstall('ccswitch', {
+    platform: 'win32', arch: 'x64', dryRun: false, installPackage: false, retryCount: 0, destinationDir: directory,
+    fetchImpl: async (url) => {
+      calls.push(url);
+      if (url.startsWith('https://api.github.com/')) return Response.json({ tag_name: file.version, assets: [{
+        name: file.fileName, browser_download_url: file.url, digest: `sha256:${file.digest}`,
+      }] });
+      if (url === file.url) return new Response('', { status: 503 });
+      return new Response('unverified contents');
+    },
+  }), /SHA-256 verification/);
+  assert.deepEqual(calls.slice(1), [file.url, `https://gh.monlor.com/${file.url}`]);
+  assert.deepEqual(fs.readdirSync(directory), []);
+});
+
+test('Claude Code tries the official package then rejects a tampered mirror before extraction', async (t) => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'onboarding-claude-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { claudePackage } = require('../packages/core/src/claude-package');
+  const urls = [];
+  const phases = [];
+  await assert.rejects(executeInstall('claude-code', {
+    platform: 'win32', arch: 'x64', dryRun: false, destinationDir: root,
+    installDir: path.join(root, 'bin'), addToPath: false, retryCount: 0,
+    onProgress: ({ phase }) => phases.push(phase),
+    fetchImpl: async (url) => {
+      urls.push(url);
+      return url === claudePackage.url ? new Response(null, { status: 503 }) : new Response('not the official archive');
+    },
+  }), /SHA-256 verification/);
+  assert.deepEqual(urls, [claudePackage.url, claudePackage.mirror]);
+  assert.ok(!phases.includes('extracting'));
+  assert.deepEqual(fs.readdirSync(root), []);
 });

@@ -122,3 +122,29 @@ test('rejects an insecure final redirect even when the initial URL is HTTPS', as
   assert.deepEqual(fs.readdirSync(tempDir), []);
   fs.rmSync(tempDir, { recursive: true, force: true });
 });
+
+test('a stalled response switches to a backup without keeping an incomplete installer', async (t) => {
+  const http = require('node:http');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'onboarding-stall-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const content = Buffer.from('verified backup');
+  const server = http.createServer((req, res) => {
+    if (req.url === '/slow') { res.write('incomplete'); return; }
+    res.end(content);
+  });
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const status = [];
+  const actual = await downloadAndVerify({
+    url: `${base}/slow`, fallbackUrls: [`${base}/backup`], destinationDir: tmp,
+    fileName: 'installer.exe', expectedSha256: crypto.createHash('sha256').update(content).digest('hex'),
+    retryCount: 0, idleTimeoutMs: 250, attemptTimeoutMs: 2000,
+    onProgress: ({ phase, sourceIndex }) => status.push([phase, sourceIndex]),
+  });
+  assert.equal(actual.url, `${base}/backup`);
+  assert.deepEqual(fs.readdirSync(tmp), ['installer.exe']);
+  assert.deepEqual(fs.readFileSync(actual.path), content);
+  assert.ok(status.some(([phase, index]) => phase === 'downloading' && index === 0));
+  assert.ok(status.some(([phase, index]) => phase === 'connecting' && index === 1));
+});

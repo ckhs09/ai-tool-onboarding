@@ -1,8 +1,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { finished } = require('node:stream/promises');
 
 const DEFAULT_MAX_DOWNLOAD_BYTES = 1024 * 1024 * 1024;
+const DEFAULT_IDLE_TIMEOUT_MS = 20_000;
+const DEFAULT_ATTEMPT_TIMEOUT_MS = 12 * 60_000;
 
 function assertSecureDownloadUrl(value) {
   let parsed;
@@ -123,7 +126,11 @@ async function downloadOne({
     fs.renameSync(temporaryPath, finalPath);
     return { path: finalPath, sha256: actual, bytes: received, url: safeUrl };
   } catch (error) {
-    output?.destroy();
+    if (output) {
+      const closed = finished(output).catch(() => {});
+      output.destroy();
+      await closed;
+    }
     try { fs.rmSync(temporaryPath, { force: true }); } catch { /* preserve the original failure */ }
     throw error;
   }
@@ -139,6 +146,8 @@ async function downloadAndVerify({
   onProgress,
   retryCount = 1,
   retryDelayMs = 250,
+  idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS,
+  attemptTimeoutMs = DEFAULT_ATTEMPT_TIMEOUT_MS,
   signal,
   maxBytes = DEFAULT_MAX_DOWNLOAD_BYTES,
 }) {
@@ -149,18 +158,37 @@ async function downloadAndVerify({
   const urls = [...new Set([url, ...fallbackUrls].filter(Boolean))].map(assertSecureDownloadUrl);
   if (urls.length === 0) throw new Error('No installer download URL is configured.');
   const failures = [];
-  for (const candidate of urls) {
+  for (const [sourceIndex, candidate] of urls.entries()) {
     for (let attempt = 0; attempt <= retryCount; attempt += 1) {
+      if (signal?.aborted) throw cancellationError();
+      const controller = new AbortController();
+      const cancel = () => controller.abort();
+      let timedOut = false;
+      let idleTimer;
+      const expire = () => { timedOut = true; controller.abort(); };
+      const touch = () => { clearTimeout(idleTimer); idleTimer = setTimeout(expire, idleTimeoutMs); };
+      signal?.addEventListener('abort', cancel, { once: true });
+      const attemptTimer = setTimeout(expire, attemptTimeoutMs);
+      touch();
       try {
-        return await downloadOne({ url: candidate, destinationDir, fileName, expectedSha256, fetchImpl, onProgress, signal, maxBytes });
+        onProgress?.({ phase: 'connecting', sourceIndex, attempt });
+        return await downloadOne({
+          url: candidate, destinationDir, fileName, expectedSha256, fetchImpl, signal: controller.signal, maxBytes,
+          onProgress: (progress) => { touch(); onProgress?.({ ...progress, phase: 'downloading', sourceIndex, attempt }); },
+        });
       } catch (error) {
-        failures.push(`${candidate}: ${error.message}`);
         if (signal?.aborted) throw cancellationError();
-        if (attempt < retryCount) await delay(retryDelayMs * (attempt + 1), signal);
+        if (['ENOSPC', 'EACCES', 'EPERM'].includes(error.code)) throw error;
+        failures.push(`${new URL(candidate).hostname}：${timedOut ? '下载超时' : error.message}`);
+      } finally {
+        clearTimeout(idleTimer);
+        clearTimeout(attemptTimer);
+        signal?.removeEventListener('abort', cancel);
       }
+      if (attempt < retryCount) await delay(retryDelayMs * (attempt + 1), signal);
     }
   }
-  throw new Error(`Installer download failed after retries and fallback sources. ${failures.slice(-3).join(' | ')}`);
+  throw new Error(`安装包下载失败，已尝试可用下载地址。 ${failures.slice(-3).join(' | ')}`);
 }
 
 module.exports = { DEFAULT_MAX_DOWNLOAD_BYTES, downloadAndVerify, downloadOne, assertSecureDownloadUrl };

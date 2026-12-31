@@ -2,7 +2,7 @@ const { detectEnvironment, verifyTool } = require('./environment');
 const { executeInstall } = require('./installer');
 
 function configuredDownloadSource(config, toolId) {
-  const configured = config?.downloads?.[toolId];
+  const configured = config?.downloads?.[toolId] ?? (toolId === 'claude-code' ? config?.downloads?.claudeCode : undefined);
   return Array.isArray(configured) ? (configured[0] || {}) : (configured || {});
 }
 
@@ -68,6 +68,7 @@ async function executeInstallSequence({
         installPackage: true,
         environment,
         signal,
+        enablePublicFallback: source.enablePublicFallback !== false,
         ...(['ccswitch', 'codex'].includes(toolId) ? {
           releaseApiUrl: source.githubReleaseApiUrl || source.releaseApiUrl,
           metadataUrl: source.metadataUrl,

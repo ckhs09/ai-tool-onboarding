@@ -1,7 +1,7 @@
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { detectEnvironment, verifyTool, findCommand } = require('./environment');
+const { detectEnvironment, verifyTool, windowsSystemExecutable } = require('./environment');
 const { getDefaultToolBinDir } = require('./installer');
 const { buildPlan } = require('./plan');
 
@@ -19,9 +19,9 @@ function getPlatformCheck(platform = process.platform, arch = process.arch, vers
     : { state: 'blocked', detail: '当前系统不受支持。请改用 Windows 10/11 x64；这里不会开始安装。' };
 }
 
-async function checkInstallPrerequisites(toolIds, { destinationDir, installDir = getDefaultToolBinDir(), statfs = fs.statfs, platform = getPlatformCheck(), find = findCommand } = {}) {
+async function checkInstallPrerequisites(toolIds, { destinationDir, installDir = getDefaultToolBinDir(), statfs = fs.statfs, platform = getPlatformCheck(), access = fs.access } = {}) {
   if (platform.state !== 'ready' || !toolIds.length) return platform;
-  // The MSI and WinGet can also use system and user-profile space. Keep that volume in the check.
+  // The MSI and user-level installs also use system and user-profile space. Keep that volume in the check.
   const roots = [...new Set([destinationDir, installDir, process.env.SystemRoot || 'C:\\Windows'].filter(Boolean).map((p) => path.parse(path.resolve(p)).root.toUpperCase()))];
   for (const root of roots) {
     try {
@@ -31,8 +31,10 @@ async function checkInstallPrerequisites(toolIds, { destinationDir, installDir =
       return { state: 'unknown', detail: `无法确认 ${root} 的可用空间。请在「此电脑」检查该盘，再点「重新检查」，或联系帮助。` };
     }
   }
-  if (toolIds.includes('claude-code') && !(await find(['winget.exe'])).found) {
-    return { state: 'blocked', detail: '未找到 WinGet。请在 Microsoft Store 更新「应用安装程序」，或按官方说明手动安装 Claude Code，再重新检查。' };
+  if (toolIds.includes('claude-code')) {
+    try { await access(windowsSystemExecutable('tar.exe')); } catch {
+      return { state: 'blocked', detail: '这台电脑缺少 Windows 自带的解包工具，无法自动安装 Claude Code。请更新 Windows 或用下方官方说明。' };
+    }
   }
   return { state: 'ready', detail: '系统和基本磁盘空间检查通过；联网和安装权限将在安装时确认。' };
 }
