@@ -64,7 +64,13 @@ npm run pack:win
 
 并以最终 `.exe` 做一次欢迎页、选择工具、检查电脑、安装计划和官方导入页面冒烟测试。源码通过不等于最终便携包通过。
 
-## 5. 已知外部依赖限制
+## 5. 本机发布包验收记录
+
+本机 Windows x64 上使用真实站点配置构建了 Electron v40.0.0 便携目录，并以全新 userData 启动。已观察到欢迎页、工具选择、环境检测、安装计划和官方导入页面；安装计划识别到本机已有 CC Switch 与 Codex 后正常跳过。官方密钥页打开成功后，确认项仍保持禁用；点击“我已回到这里，继续确认”后才解锁。
+
+已运行并通过：`npm test`（72/72）、`npm run check:syntax`、`npm run check:config`、`npm run check:docs`、`npm run validate:mvp`。新增打包规则会拒绝关闭 CC Switch 的发布配置。
+
+## 6. 已知外部依赖限制
 
 以下事项不能由助手单独证明：
 

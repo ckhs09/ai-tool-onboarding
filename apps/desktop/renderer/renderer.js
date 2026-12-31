@@ -53,6 +53,16 @@ function updatePlanStatus(payload) {
   pill.className = `pill ${payload.status || ''}`;
 }
 
+function clearManualCredentials() {
+  apiKey = '';
+  connectionResult = null;
+  manualCredentialMode = false;
+  selectedModels = {};
+  const input = document.getElementById('api-key');
+  if (input) input.value = '';
+  document.getElementById('model-selection')?.replaceChildren();
+}
+
 function renderEnvironment(environment) {
   const safe = environment || {};
   const tools = safe.tools || {};
@@ -368,6 +378,7 @@ async function boot() {
   const returnFromProviderButton = document.getElementById('return-from-provider-button');
   document.getElementById('official-import-button').addEventListener('click', async () => {
     if (!flowState) return;
+    clearManualCredentials();
     window.onboardingFlow.setMode(flowState, 'official');
     const opened = await openProviderPage('keysUrl', connectionStatus, '中转站密钥页已打开。请在网页中完成导入；完成后回到这个窗口。');
     if (opened) {

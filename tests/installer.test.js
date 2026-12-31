@@ -107,5 +107,8 @@ test('rejects example.com and public HTTP publish configs', () => {
   const http = path.join(root, 'http.json');
   fs.writeFileSync(http, JSON.stringify({ provider: { baseUrl: 'http://relay.example.com' } }));
   assert.throws(() => assertSafeSiteConfig(http), /HTTPS/);
+  const disabled = path.join(root, 'ccswitch-disabled.json');
+  fs.writeFileSync(disabled, JSON.stringify({ provider: { baseUrl: 'https://relay.example.com' }, features: { ccswitch: false } }));
+  assert.throws(() => assertSafeSiteConfig(disabled), /requires CC Switch/);
   fs.rmSync(root, { recursive: true, force: true });
 });

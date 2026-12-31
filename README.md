@@ -7,10 +7,10 @@
 让一个几乎没有技术经验、电脑上也没有预装 AI 工具的用户，通过以下流程完成使用准备：
 
 ```text
-下载接入助手 → 选择 Codex/Claude Code → 自动安装 CC Switch/工具 → 打开 New API 官方密钥页 → 用户使用官方 CC Switch 按钮导入 → 检查可用性
+下载接入助手 → 选择 Codex/Claude Code → 自动安装 CC Switch/工具 → 打开 New API 官方密钥页 → 用户使用官方 CC Switch 按钮导入 → 在实际工具中发送消息验证
 ```
 
-项目不会把用户锁定在某一个中转站。New API 是第一方适配器和默认示例；CC Switch 会被自动安装并配置为用户可以继续自由使用的本地工具。
+项目不会把用户锁定在某一个中转站。New API 是第一方适配器和默认示例；CC Switch 会被自动安装；New API 官方导入由用户在 New API 页面发起，助手只记录逐项确认，不读取 CC Switch 内部配置。
 
 ## 当前状态
 
@@ -20,9 +20,9 @@
 
 - Windows 10/11 x64 优先
 - New API 接入
-- CC Switch 自动安装与配置
-- Codex standalone 自动安装与配置
-- Claude Code 自动安装与配置
+- CC Switch 自动安装；New API 官方导入由用户完成
+- Codex standalone 自动安装
+- Claude Code 自动安装
 - New API 导入配置复用
 - 安装完成后的验证提示
 - 站长可通过配置文件修改域名、品牌和下载源

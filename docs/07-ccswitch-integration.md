@@ -6,15 +6,7 @@ CC Switch 是用户本地的 AI 工具与供应商配置管理器。接入助手
 
 ## 2. MVP 流程
 
-```text
-检测 CC Switch
-→ 不存在则安装
-→ 获取 New API 导入信息
-→ 调用受支持的导入机制
-→ 设置为默认/当前配置
-→ 验证导入结果
-→ 提供“打开 CC Switch”
-```
+主流程复用 New API 自带的 CC Switch 导入：助手安装 CC Switch 并打开 New API 密钥页；用户在 New API 页面点击对应密钥旁的“CC Switch”，在 CC Switch 中确认后回到助手逐项勾选。助手不写入 CC Switch 私有数据，也不自动设为默认配置或读取导入结果。备用流程仅在用户已有 API Key 且主动展开时，生成 `ccswitch://v1/import` 请求。
 
 ## 3. 兼容策略
 
@@ -51,15 +43,6 @@ CC Switch MSI 当前常见的用户级安装路径是：
 ```
 
 检测器同时保留 `CCSwitch.exe` 和 Program Files 变体，以兼容不同版本或安装方式。安装完成页提供“打开 CC Switch”按钮；它只打开已经检测到的本地程序，不修改 CC Switch 的私有数据。
-## 6. MVP 导入按钮
+## 6. 当前导入入口
 
-MVP 完成页为每个工具提供单独导入按钮：
-
-```text
-[只导入 Codex]
-[只导入 Claude Code]
-```
-
-一次只打开一个 `ccswitch://v1/import` 请求。用户确认当前导入完成后，再点击下一个工具；不能在同一时间连续唤起多个导入链接，否则 CC Switch 可能只保留最后一个请求。项目不直接修改 CC Switch 私有数据库。
-
-
+官方主流程使用 New API 页面上的“CC Switch”按钮。备用手动 Key 流程通过 `ccswitch://v1/import` 打开 CC Switch，并要求用户自行确认。两条路径都不会由本项目自动选择默认配置或验证内部导入状态。

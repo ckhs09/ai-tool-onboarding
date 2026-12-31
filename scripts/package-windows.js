@@ -41,6 +41,7 @@ function assertSafeSiteConfig(filePath) {
     for (const [key, child] of Object.entries(value)) walk(child, pathName + '.' + key);
   }
   walk(config);
+  if (config?.features?.ccswitch === false) throw new Error('A publish build requires CC Switch because the onboarding flow uses New API official CC Switch import.');
   if (!config?.provider?.baseUrl) throw new Error('A publish build requires provider.baseUrl.');
   let providerUrl;
   try { providerUrl = new URL(config.provider.baseUrl); } catch { throw new Error('provider.baseUrl is not a valid URL.'); }

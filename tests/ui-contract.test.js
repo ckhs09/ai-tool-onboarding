@@ -40,6 +40,8 @@ test('external provider handoff requires an explicit return click before unlocki
   assert.match(renderer, /window\.onboardingFlow\.setPage\(flowState, 'keysUrl'\)/);
   assert.match(officialBlock, /providerPageOpened = true/);
   assert.doesNotMatch(officialBlock, /setPage\(flowState, 'keysUrl'\)/);
+  assert.match(officialBlock, /clearManualCredentials\(\)/);
+  assert.match(renderer, /function clearManualCredentials\(\)[\s\S]*?apiKey = ''[\s\S]*?connectionResult = null/);
 });
 test('automatic installation plan does not promise external import or real request checks', () => {
   assert.doesNotMatch(plan, /provider-binding/);
